@@ -87,6 +87,7 @@ import {
 } from "@/lib/reader-store";
 import { resolveTurnStyle, type TurnStyle } from "@/lib/reader-store";
 import { TURN_MS, TurnStage, tween, type TurnStageHandle } from "@/components/reader/page-turn";
+import { TouchSelection } from "@/components/reader/touch-selection";
 import {
   subscribeAnnotations,
   addHighlight,
@@ -1573,6 +1574,21 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   // Page turns are deliberate rather than a raw horizontal scrollbar: a
   // lateral gesture advances exactly one virtual page, with the same paper
   // leaf animation used by the keyboard and the edge controls.
+  /** Page mode on a touch screen: the reader does its own text selection. */
+  const [coarse, setCoarse] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia?.("(pointer: coarse)");
+    if (!mq) return;
+    setCoarse(mq.matches);
+    const on = () => setCoarse(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  const touchSelect = coarse && settings.mode === "paginated";
+  const selectBusyRef = useRef(false);
+  /** A selection handle is being dragged: the action bar steps aside. */
+  const [selAdjusting, setSelAdjusting] = useState(false);
+  const selectGuardRef = useRef(0);
   const barOpenRef = useRef(false);
   barOpenRef.current = !!(selectedPassage || activeHighlightId);
   /** When a touch last put the selection bar away (that tap does nothing else). */
@@ -1638,6 +1654,10 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       const d = dragRef.current;
       const touch = event.touches[0];
       if (!d || !touch) return;
+      if (selectBusyRef.current) {
+        dragRef.current = null;
+        return;
+      }
       const dx = touch.clientX - d.x;
       const dy = touch.clientY - d.y;
       if (!d.active) {
@@ -1664,6 +1684,10 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       const d = dragRef.current;
       const touch = event.changedTouches[0];
       if (!d || !touch) return;
+      if (!d.active && (selectBusyRef.current || Date.now() < selectGuardRef.current)) {
+        dragRef.current = null;
+        return;
+      }
       const dx = touch.clientX - d.x;
       const dy = touch.clientY - d.y;
 
@@ -2015,19 +2039,24 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   );
 
   const captureTextSelection = useCallback(
-    (event?: React.PointerEvent) => {
+    (
+      event?: React.PointerEvent,
+      own?: { range: Range; box: { top: number; bottom: number; left: number; right: number } },
+    ) => {
       const selection = window.getSelection();
-      if (
-        event?.target instanceof Element &&
-        event.target.closest("[data-reader-action='true']") &&
-        (!selection || selection.isCollapsed)
-      ) {
-        return;
+      if (!own) {
+        if (
+          event?.target instanceof Element &&
+          event.target.closest("[data-reader-action='true']") &&
+          (!selection || selection.isCollapsed)
+        ) {
+          return;
+        }
+        if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+          return;
+        }
       }
-      if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-        return;
-      }
-      const range = selection.getRangeAt(0);
+      const range = own ? own.range : selection!.getRangeAt(0);
       const content = contentRef.current;
       if (!content || !content.contains(range.commonAncestorContainer)) {
         return;
@@ -2065,7 +2094,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           return 0;
         }
       };
-      const text = selection.toString().replace(/\s+/g, " ").trim();
+      const text = (own ? range.toString() : selection!.toString()).replace(/\s+/g, " ").trim();
       if (text.length < 2) return;
       suppressPageNavigationUntilRef.current = Date.now() + 450;
 
@@ -2078,10 +2107,25 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         .slice(0, 1500);
       setActiveHighlightId(null);
       setControlsVisible(false);
-      const box = range.getBoundingClientRect();
+      const box = own ? own.box : range.getBoundingClientRect();
+      // Paragraphs joined with a space (a raw range string runs them together).
+      const paraText = (i: number) =>
+        content.querySelector<HTMLElement>(`[data-paragraph-index="${i}"]`)?.textContent ??
+        chapter.paragraphs[i] ??
+        "";
+      let joined = text;
+      if (endIndex > startIndex) {
+        const parts = [paraText(startIndex).slice(startOffset)];
+        for (let i = startIndex + 1; i < endIndex; i++) parts.push(paraText(i));
+        parts.push(paraText(endIndex).slice(0, endOffset));
+        joined = parts
+          .map((t) => t.replace(/\s+/g, " ").trim())
+          .filter(Boolean)
+          .join(" ");
+      }
       setSelectedPassage({
         rect: { top: box.top, bottom: box.bottom, left: box.left, right: box.right },
-        text: text.slice(0, 1800),
+        text: joined.slice(0, 1800),
         context,
         startParagraphIndex: startIndex,
         endParagraphIndex: endIndex,
@@ -2419,6 +2463,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                 highlights={paragraphHighlights}
                 activeHighlightId={activeHighlightId}
                 onHighlightClick={(highlight) => {
+                  if (Date.now() < selectGuardRef.current) return;
                   window.getSelection()?.removeAllRanges();
                   setSelectedPassage(null);
                   setActiveHighlightId(highlight.id);
@@ -2680,6 +2725,8 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         onTouchCancel={settings.mode === "paginated" ? handlePaginatedTouchCancel : undefined}
         onClick={(e) => {
           const target = e.target as HTMLElement;
+          // The press that just selected text isn't a tap.
+          if (Date.now() < selectGuardRef.current) return;
           if (target.closest("[data-reader-action],button,a,input,textarea,mark,label")) return;
           const sel = window.getSelection();
           if (sel && !sel.isCollapsed) return;
@@ -2739,7 +2786,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           )}
           <article
             ref={articleRef}
-            data-selectable=""
+            data-selectable={touchSelect ? undefined : ""}
             className={`mx-auto ${controlsVisible && !panelOpen ? "reader-dim" : ""}`}
             style={{
               maxWidth: twoPageOn ? "none" : `${settings.maxWidth}ch`,
@@ -2752,6 +2799,13 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               fontSize: `${settings.fontSize}px`,
               lineHeight: settings.lineHeight,
               color: theme.fg,
+              ...(touchSelect
+                ? {
+                    userSelect: "none",
+                    WebkitUserSelect: "none",
+                    WebkitTouchCallout: "none",
+                  }
+                : {}),
               // The page steps back while the controls are up (mockup 09).
               transition: "opacity .3s ease",
             }}
@@ -2965,6 +3019,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
 
         <AnimatePresence>
           {(selectedPassage || activeHighlight) &&
+            !selAdjusting &&
             (() => {
               const r = selectedPassage?.rect;
               const vh = typeof window !== "undefined" ? window.innerHeight : 800;
@@ -2973,7 +3028,8 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               // never fighting the iPhone's own Copy/Translate menu, which
               // sits right next to the selection.
               const barH = 172;
-              const atTop = r ? r.bottom > vh - barH - 28 : false;
+              // Bottom unless the passage reaches into it and the top is free.
+              const atTop = r ? r.bottom > vh - barH - 28 && r.top > barH + 70 : false;
               const close = () => {
                 window.getSelection()?.removeAllRanges();
                 setSelectedPassage(null);
@@ -3298,6 +3354,19 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           </span>
         </button>
       )}
+
+      <TouchSelection
+        enabled={touchSelect}
+        areaRef={touchAreaRef}
+        contentRef={contentRef}
+        articleRef={articleRef}
+        color={ACCENT}
+        open={!!selectedPassage}
+        busyRef={selectBusyRef}
+        guardRef={selectGuardRef}
+        onSelect={(range, box) => captureTextSelection(undefined, { range, box })}
+        onAdjusting={setSelAdjusting}
+      />
 
       {/* Pull handle → Lumi + quick reading settings */}
       <ReaderPullSheet
