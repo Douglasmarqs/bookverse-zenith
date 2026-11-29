@@ -162,6 +162,11 @@ export function ReaderPullSheet({
   const lumiScale = useTransform(progress, [0, 0.55, 1], [0.35, 1.15, 1]);
   const lumiRotate = useTransform(progress, [0, 1], [-30, 0]);
   const sheetScale = useTransform(progress, [0, 1], [0.94, 1]);
+  // The content trails the sheet's edge a little, so it feels layered.
+  const contentY = useTransform(progress, [0, 1], [56, 0]);
+  const glowScale = useTransform(progress, [0, 1], [0.2, 1]);
+  // Bright while travelling, gone at rest.
+  const glowOpacity = useTransform(progress, [0, 0.35, 0.8, 1], [0, 0.95, 0.55, 0]);
   useMotionValueEvent(progress, "change", (p) => {
     pullOut?.set(p);
     if (p > 0.32 && !shown) setShown(true);
@@ -224,7 +229,12 @@ export function ReaderPullSheet({
       reduce
         ? { duration: 0.12 }
         : { type: "spring", stiffness: 380, damping: 38, velocity, restDelta: 2, delay: 0.05 },
-    ).then(() => setOpen(false));
+    ).then(() => {
+      // Land exactly at rest, so the page behind is back to its full size.
+      y.set(heightRef.current + 40);
+      pullOut?.set(0);
+      setOpen(false);
+    });
   }
 
   // Measure once mounted; start just below the screen (or where the finger is).
@@ -406,22 +416,20 @@ export function ReaderPullSheet({
                 <Lumi pose={armed || settled ? "hello" : "idle"} size={64} shadow={false} />
               </motion.div>
             </motion.div>
-            <AnimatePresence>
-              {settled && !reduce && (
-                <motion.p
-                  initial={{ opacity: 0, scale: 0.6, x: 10, y: 6 }}
-                  animate={{ opacity: [0, 1, 1, 0], scale: [0.6, 1, 1, 0.9], x: 0, y: 0 }}
-                  transition={{ duration: 2.6, times: [0, 0.12, 0.85, 1] }}
-                  className="pointer-events-none absolute -top-[46px] right-[96px] rounded-[14px] rounded-br-[4px] px-3 py-1.5 text-[12px] font-bold shadow-lg"
-                  style={{ background: chrome.ink, color: chrome.card }}
-                >
-                  Oi! Pergunte o que quiser 📖
-                </motion.p>
-              )}
-            </AnimatePresence>
+            {/* A thin light runs along the sheet's top edge as you pull,
+                and fades once it has settled. */}
+            <motion.span
+              aria-hidden
+              className="pointer-events-none absolute inset-x-12 top-0 h-[2px] rounded-full"
+              style={{
+                scaleX: glowScale,
+                opacity: glowOpacity,
+                background: `linear-gradient(90deg, transparent, ${accent}, transparent)`,
+              }}
+            />
 
             <div
-              className="flex shrink-0 cursor-grab touch-none justify-center pb-1.5 pt-3 active:cursor-grabbing"
+              className="flex shrink-0 cursor-grab touch-none justify-center pb-1 pt-2.5 active:cursor-grabbing"
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 track("sheet", e);
@@ -434,17 +442,18 @@ export function ReaderPullSheet({
               variants={LIST}
               initial={reduce ? false : "hidden"}
               animate={shown || reduce ? "show" : "hidden"}
-              className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+              style={{ y: contentY }}
+              className="no-scrollbar min-h-0 space-y-2.5 overflow-y-auto overscroll-contain px-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))]"
             >
               {/* Where you are */}
               <motion.div variants={ITEM}>
                 <WhereCard where={where} chrome={chrome} accent={accent} />
               </motion.div>
 
-              {/* Lumi */}
+              {/* Lumi: one line to ask, quick asks slide sideways */}
               <motion.div
                 variants={ITEM}
-                className="relative mt-3 overflow-hidden rounded-[22px] p-3"
+                className="relative overflow-hidden rounded-[22px] py-2"
                 style={{ background: chrome.lilac }}
               >
                 {!reduce && (
@@ -456,48 +465,49 @@ export function ReaderPullSheet({
                     className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12"
                     style={{
                       background:
-                        "linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent)",
+                        "linear-gradient(90deg, transparent, rgba(255,255,255,.5), transparent)",
                     }}
                   />
                 )}
-                <div className="relative flex items-center gap-2.5">
-                  <motion.span
-                    initial={reduce ? false : { scale: 0.4, rotate: -25 }}
-                    animate={{ scale: 1, rotate: 0 }}
-                    transition={{ type: "spring", stiffness: 380, damping: 12, delay: 0.15 }}
-                    className="inline-flex"
-                  >
-                    <LumiFace size={30} />
-                  </motion.span>
-                  <p className="text-[14.5px] font-bold">Lumi está lendo com você</p>
-                </div>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (text.trim()) ask({ free: text.trim() });
                   }}
-                  className="relative mt-2.5 flex items-center gap-2 rounded-full py-1 pl-4 pr-1"
+                  className="relative mx-2 flex items-center gap-2 rounded-full py-1 pl-1.5 pr-1"
                   style={{ background: chrome.card }}
                 >
+                  <motion.span
+                    initial={reduce ? false : { scale: 0.4, rotate: -25 }}
+                    animate={{ scale: 1, rotate: 0 }}
+                    transition={{ type: "spring", stiffness: 380, damping: 12, delay: 0.15 }}
+                    className="inline-flex shrink-0"
+                  >
+                    <LumiFace size={30} />
+                  </motion.span>
                   <input
                     value={text}
                     onChange={(e) => setText(e.target.value)}
-                    placeholder="Pergunte sobre o que está lendo…"
+                    placeholder="Pergunte à Lumi sobre o livro…"
+                    aria-label="Pergunte à Lumi"
                     enterKeyHint="send"
-                    className="min-w-0 flex-1 bg-transparent py-2 text-[14.5px] outline-none"
+                    className="min-w-0 flex-1 bg-transparent py-1.5 text-[14.5px] outline-none"
                     style={{ color: chrome.ink }}
                   />
                   <button
                     type="submit"
                     aria-label="Enviar à Lumi"
                     disabled={!text.trim()}
-                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white transition-opacity disabled:opacity-40"
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white transition-opacity disabled:opacity-40"
                     style={{ background: accent }}
                   >
-                    <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.4} />
+                    <ArrowUp className="h-[17px] w-[17px]" strokeWidth={2.4} />
                   </button>
                 </form>
-                <motion.div variants={CHIPS} className="relative mt-2.5 flex flex-wrap gap-1.5">
+                <motion.div
+                  variants={CHIPS}
+                  className="no-scrollbar relative mt-2 flex gap-1.5 overflow-x-auto px-2"
+                >
                   {QUICK.map((q) => (
                     <motion.button
                       key={q.id}
@@ -505,7 +515,7 @@ export function ReaderPullSheet({
                       whileTap={{ scale: 0.94 }}
                       type="button"
                       onClick={() => ask(q.id)}
-                      className="rounded-full px-3 py-1.5 text-[12.5px] font-semibold"
+                      className="shrink-0 whitespace-nowrap rounded-full px-3 py-[7px] text-[12.5px] font-semibold"
                       style={{ background: chrome.card, color: chrome.ink }}
                     >
                       {q.label}
@@ -514,17 +524,12 @@ export function ReaderPullSheet({
                 </motion.div>
               </motion.div>
 
-              {/* Turn style */}
+              {/* Turn style — one segmented row */}
               <motion.div variants={ITEM}>
-                <p
-                  className="mb-2 mt-4 px-1 text-[12px] font-bold uppercase tracking-[0.1em]"
-                  style={{ color: chrome.muted }}
-                >
-                  Como virar a página
-                </p>
                 <LayoutGroup id="turn-style">
                   <div
-                    className="grid grid-cols-[repeat(auto-fit,minmax(68px,1fr))] gap-1.5"
+                    className="flex rounded-[15px] p-[3px]"
+                    style={{ background: chrome.surface2 }}
                     role="radiogroup"
                     aria-label="Como virar a página"
                   >
@@ -545,17 +550,14 @@ export function ReaderPullSheet({
                                   pageTurn: t.value !== "instantaneo",
                                 })
                           }
-                          className="relative h-10 min-w-0 truncate rounded-[13px] px-1 text-[12.5px] font-bold transition-colors duration-200"
-                          style={{
-                            background: chrome.surface2,
-                            color: on ? "#fff" : chrome.ink,
-                          }}
+                          className="relative h-9 min-w-0 flex-auto truncate rounded-[12px] px-1 text-[12px] font-bold transition-colors duration-200 min-[380px]:text-[12.5px]"
+                          style={{ color: on ? "#fff" : chrome.ink }}
                         >
                           {on && (
                             <motion.span
                               layoutId="turn-on"
                               transition={{ type: "spring", stiffness: 520, damping: 34 }}
-                              className="absolute inset-0 rounded-[13px]"
+                              className="absolute inset-0 rounded-[12px]"
                               style={{ background: accent }}
                             />
                           )}
@@ -568,32 +570,32 @@ export function ReaderPullSheet({
               </motion.div>
 
               {/* Size + theme */}
-              <motion.div variants={ITEM} className="mt-4 flex items-center gap-3">
+              <motion.div variants={ITEM} className="flex items-center gap-2.5">
                 <div
-                  className="flex h-11 shrink-0 items-center rounded-full"
+                  className="flex h-10 shrink-0 items-center rounded-full"
                   style={{ background: chrome.surface2 }}
                 >
                   <button
                     type="button"
                     aria-label="Diminuir letra"
                     onClick={() => onChange({ fontSize: Math.max(13, settings.fontSize - 1) })}
-                    className="grid h-11 w-11 place-items-center"
+                    className="grid h-10 w-9 place-items-center"
                   >
                     <Minus className="h-4 w-4" />
                   </button>
-                  <span className="w-8 text-center text-[13px] font-bold tabular-nums">
+                  <span className="w-6 text-center text-[13px] font-bold tabular-nums">
                     {settings.fontSize}
                   </span>
                   <button
                     type="button"
                     aria-label="Aumentar letra"
                     onClick={() => onChange({ fontSize: Math.min(32, settings.fontSize + 1) })}
-                    className="grid h-11 w-11 place-items-center"
+                    className="grid h-10 w-9 place-items-center"
                   >
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
-                <div className="no-scrollbar -my-1.5 flex min-w-0 flex-1 gap-2.5 overflow-x-auto px-1.5 py-2.5">
+                <div className="no-scrollbar -my-1.5 flex min-w-0 flex-1 justify-between gap-1.5 overflow-x-auto px-1 py-1.5">
                   {THEMES.map((t) => {
                     const on = settings.theme === t.value;
                     return (
@@ -604,7 +606,7 @@ export function ReaderPullSheet({
                         aria-label={`Tema ${t.label}`}
                         aria-pressed={on}
                         onClick={() => onChange({ theme: t.value })}
-                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[12px] font-bold"
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[11px] font-bold"
                         style={{
                           background: t.bg,
                           color: t.fg,
@@ -621,7 +623,7 @@ export function ReaderPullSheet({
               </motion.div>
 
               {/* Shortcuts */}
-              <motion.div variants={ITEM} className="mt-4 grid grid-cols-4 gap-2">
+              <motion.div variants={ITEM} className="grid grid-cols-4 gap-1.5">
                 {(
                   [
                     [List, "Sumário", onToc],
@@ -637,10 +639,10 @@ export function ReaderPullSheet({
                       close();
                       fn();
                     }}
-                    className="flex h-[60px] flex-col items-center justify-center gap-1 rounded-[16px] text-[12px] font-semibold active:scale-95 transition-transform"
+                    className="flex h-[50px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[14px] text-[11.5px] font-semibold transition-transform active:scale-95 min-[370px]:h-11 min-[370px]:flex-row min-[370px]:gap-1.5 min-[370px]:text-[12px]"
                     style={{ background: chrome.surface2 }}
                   >
-                    <Icon className="h-[18px] w-[18px]" /> {label}
+                    <Icon className="h-4 w-4 shrink-0" /> {label}
                   </button>
                 ))}
               </motion.div>
@@ -670,10 +672,22 @@ export interface Where {
   onBack: () => void;
 }
 
-/** "FavorFecharOsOlhos-2" → "Favor Fechar Os Olhos 2" (file-name titles). */
+/**
+ * "FavorFecharOsOlhos-2" → "Favor Fechar Os Olhos 2" (titles that came from
+ * file names). Normal titles ("O McDonald's") are left alone: only words
+ * with two or more humps are split.
+ */
 function humanize(t: string) {
-  const s = t.replace(/[_-]+/g, " ").trim();
-  return /\s/.test(s) ? s : s.replace(/([a-zà-ÿ])([A-ZÀ-Þ0-9])/g, "$1 $2");
+  return t
+    .replace(/[_-]+/g, " ")
+    .split(/\s+/)
+    .map((w) =>
+      /[a-zà-ÿ][A-ZÀ-Þ].*[a-zà-ÿ][A-ZÀ-Þ]/.test(w)
+        ? w.replace(/([a-zà-ÿ])([A-ZÀ-Þ])/g, "$1 $2").replace(/([A-Za-zÀ-ÿ])(\d)/g, "$1 $2")
+        : w,
+    )
+    .join(" ")
+    .trim();
 }
 
 /**
@@ -695,7 +709,7 @@ function WhereCard({ where, chrome, accent }: { where: Where; chrome: Chrome; ac
   };
   const idx = scrub === null ? where.chapterIndex : idxAt(value);
   const pct = Math.round(value * 100);
-  const R = 19;
+  const R = 17;
   const C = 2 * Math.PI * R;
 
   const fromX = (clientX: number) => {
@@ -731,35 +745,21 @@ function WhereCard({ where, chrome, accent }: { where: Where; chrome: Chrome; ac
   const gap = n <= 24 ? 3 : n <= 60 ? 1.5 : 0;
   const railW = rail.current?.clientWidth ?? 300;
   const bubbleX = Math.max(78, Math.min(railW - 78, value * railW));
+  const title = humanize(where.chapterTitle);
 
   return (
-    <div className="rounded-[24px] p-3.5" style={{ background: chrome.surface2 }}>
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <p
-            className="text-[11px] font-bold uppercase tracking-[0.1em]"
-            style={{ color: chrome.muted }}
-          >
-            Onde você está
-          </p>
-          <p className="mt-0.5 truncate text-[15.5px] font-bold leading-tight">
-            {where.chapterLabel(where.chapterIndex)}
-            {where.chapterTitle ? ` · ${humanize(where.chapterTitle)}` : ""}
-          </p>
-          <p className="mt-0.5 text-[12.5px] font-semibold" style={{ color: chrome.muted }}>
-            {where.pageLabel} · {where.timeLeft}
-          </p>
-        </div>
-        <span className="relative grid h-[52px] w-[52px] shrink-0 place-items-center">
-          <svg width="52" height="52" viewBox="0 0 52 52" className="absolute inset-0 -rotate-90">
-            <circle cx="26" cy="26" r={R} fill="none" stroke={chrome.line} strokeWidth="5" />
+    <div className="rounded-[22px] px-3 pb-2 pt-3" style={{ background: chrome.surface2 }}>
+      <div className="flex items-center gap-2.5">
+        <span className="relative grid h-[44px] w-[44px] shrink-0 place-items-center">
+          <svg width="44" height="44" viewBox="0 0 44 44" className="absolute inset-0 -rotate-90">
+            <circle cx="22" cy="22" r={R} fill="none" stroke={chrome.line} strokeWidth="4.5" />
             <circle
-              cx="26"
-              cy="26"
+              cx="22"
+              cy="22"
               r={R}
               fill="none"
               stroke={accent}
-              strokeWidth="5"
+              strokeWidth="4.5"
               strokeLinecap="round"
               strokeDasharray={C}
               strokeDashoffset={C * (1 - value)}
@@ -769,12 +769,51 @@ function WhereCard({ where, chrome, accent }: { where: Where; chrome: Chrome; ac
               }}
             />
           </svg>
-          <span className="relative text-[13px] font-bold tabular-nums">{pct}%</span>
+          <span className="relative text-[11.5px] font-bold tabular-nums">{pct}%</span>
         </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14.5px] font-bold leading-tight">
+            {where.chapterLabel(where.chapterIndex)}
+            {title ? (
+              <span className="font-semibold" style={{ color: chrome.muted }}>
+                {" "}
+                · {title}
+              </span>
+            ) : null}
+          </p>
+          <p
+            className="mt-0.5 truncate text-[12px] font-semibold leading-tight"
+            style={{ color: chrome.muted }}
+          >
+            {where.pageLabel} · {where.timeLeft}
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-1">
+          <button
+            type="button"
+            aria-label="Capítulo anterior"
+            disabled={where.chapterIndex === 0}
+            onClick={() => goChapter(where.chapterIndex - 1)}
+            className="grid h-9 w-9 place-items-center rounded-full transition-transform active:scale-90 disabled:opacity-30"
+            style={{ background: chrome.card }}
+          >
+            <ChevronLeft className="h-[18px] w-[18px]" />
+          </button>
+          <button
+            type="button"
+            aria-label="Próximo capítulo"
+            disabled={where.chapterIndex >= n - 1}
+            onClick={() => goChapter(where.chapterIndex + 1)}
+            className="grid h-9 w-9 place-items-center rounded-full transition-transform active:scale-90 disabled:opacity-30"
+            style={{ background: chrome.card }}
+          >
+            <ChevronRight className="h-[18px] w-[18px]" />
+          </button>
+        </div>
       </div>
 
       {/* The book, chapter by chapter */}
-      <div className="relative mt-4 select-none">
+      <div className="relative mt-1.5 select-none">
         <AnimatePresence>
           {scrub !== null && (
             <motion.div
@@ -782,7 +821,7 @@ function WhereCard({ where, chrome, accent }: { where: Where; chrome: Chrome; ac
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 6, scale: 0.94, transition: { duration: 0.15 } }}
               transition={{ type: "spring", stiffness: 520, damping: 32 }}
-              className="pointer-events-none absolute bottom-[calc(100%+8px)] z-10 w-[156px] -translate-x-1/2 rounded-[14px] px-3 py-2 shadow-xl"
+              className="pointer-events-none absolute bottom-[calc(100%+4px)] z-10 w-[156px] -translate-x-1/2 rounded-[14px] px-3 py-2 shadow-xl"
               style={{ left: bubbleX, background: chrome.ink, color: chrome.card }}
             >
               <p className="flex items-baseline justify-between gap-2 text-[13px] font-bold">
@@ -824,7 +863,7 @@ function WhereCard({ where, chrome, accent }: { where: Where; chrome: Chrome; ac
               where.onSeek(Math.max(0, Math.min(1, where.progress + step)));
             }
           }}
-          className="relative h-9 cursor-pointer touch-none outline-none"
+          className="relative mx-[13px] h-8 cursor-pointer touch-none outline-none"
         >
           <div className="absolute inset-x-0 top-1/2 flex h-[10px] -translate-y-1/2 items-center">
             {dense ? (
@@ -868,7 +907,7 @@ function WhereCard({ where, chrome, accent }: { where: Where; chrome: Chrome; ac
             )}
           </div>
           <span
-            className="pointer-events-none absolute top-1/2 grid h-[26px] w-[26px] place-items-center rounded-full bg-white transition-transform duration-150"
+            className="pointer-events-none absolute top-1/2 grid h-[24px] w-[24px] place-items-center rounded-full bg-white transition-transform duration-150"
             style={{
               left: `${value * 100}%`,
               boxShadow: `0 0 0 3px ${accent}, 0 6px 16px -4px rgba(0,0,0,.35)`,
@@ -880,46 +919,29 @@ function WhereCard({ where, chrome, accent }: { where: Where; chrome: Chrome; ac
         </div>
       </div>
 
-      <div className="mt-2.5 flex items-center gap-1.5">
-        <AnimatePresence initial={false}>
-          {where.backLabel && (
-            <motion.button
-              key="back"
+      {/* After a jump: a way back, only while there is one. */}
+      <AnimatePresence initial={false}>
+        {where.backLabel && (
+          <motion.div
+            key="back"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ type: "spring", stiffness: 480, damping: 38 }}
+            className="overflow-hidden"
+          >
+            <button
               type="button"
-              initial={{ opacity: 0, scale: 0.8, width: 0 }}
-              animate={{ opacity: 1, scale: 1, width: "auto" }}
-              exit={{ opacity: 0, scale: 0.8, width: 0 }}
-              transition={{ type: "spring", stiffness: 480, damping: 34 }}
               onClick={where.onBack}
-              className="flex h-8 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap rounded-full px-3 text-[12px] font-bold text-white"
+              className="mb-0.5 mt-1 flex h-8 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[12px] font-bold text-white transition-transform active:scale-95"
               style={{ background: accent }}
             >
-              <Undo2 className="h-3.5 w-3.5" /> Voltar · {where.backLabel}
-            </motion.button>
-          )}
-        </AnimatePresence>
-        <span className="flex-1" />
-        <button
-          type="button"
-          aria-label="Capítulo anterior"
-          disabled={where.chapterIndex === 0}
-          onClick={() => goChapter(where.chapterIndex - 1)}
-          className="flex h-8 items-center gap-0.5 rounded-full px-2.5 text-[12px] font-semibold active:scale-95 disabled:opacity-35"
-          style={{ background: chrome.card }}
-        >
-          <ChevronLeft className="h-3.5 w-3.5" /> Cap.
-        </button>
-        <button
-          type="button"
-          aria-label="Próximo capítulo"
-          disabled={where.chapterIndex >= n - 1}
-          onClick={() => goChapter(where.chapterIndex + 1)}
-          className="flex h-8 items-center gap-0.5 rounded-full px-2.5 text-[12px] font-semibold active:scale-95 disabled:opacity-35"
-          style={{ background: chrome.card }}
-        >
-          Cap. <ChevronRight className="h-3.5 w-3.5" />
-        </button>
-      </div>
+              <Undo2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Voltar para {where.backLabel}</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -1907,26 +1907,38 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   // As the pull sheet rises, the page recedes behind it like a card (iOS
   // style): it shrinks a touch, drops, rounds its corners and the room
   // around it darkens. Written straight to the DOM — no re-render per frame.
-  useMotionValueEvent(sheetPull, "change", (p) => {
-    const page = contentRef.current;
+  // It moves the page's frame (not the scrolling page inside it), and once
+  // the frame has its own layer it keeps it: tearing the layer down at the
+  // end of the close is what made Safari flash the whole page.
+  const applyRecede = useCallback((p: number) => {
+    const frame = touchAreaRef.current;
     const root = readerRootRef.current;
-    if (!page || !root) return;
-    if (p <= 0.002) {
-      page.style.transform = "";
-      page.style.borderRadius = "";
-      page.style.boxShadow = "";
-      page.style.backgroundColor = "";
-      root.style.backgroundColor = pageBgRef.current;
+    if (!frame || !root) return;
+    const bg = pageBgRef.current;
+    const k = Math.max(0, Math.min(1, p));
+    if (k <= 0.002) {
+      if (!frame.style.transform) return;
+      frame.style.transform = "translate3d(0, 0, 0) scale(1)";
+      frame.style.borderRadius = "0px";
+      frame.style.boxShadow = "none";
+      frame.style.backgroundColor = bg;
+      root.style.backgroundColor = bg;
+      root.style.transitionProperty = "";
       return;
     }
-    const k = Math.min(1, p);
-    page.style.transformOrigin = "50% 0%";
-    page.style.transform = `translate3d(0, ${(k * 16).toFixed(1)}px, 0) scale(${(1 - k * 0.075).toFixed(4)})`;
-    page.style.borderRadius = `${(k * 26).toFixed(1)}px`;
-    page.style.backgroundColor = pageBgRef.current;
-    page.style.boxShadow = `0 24px 70px -24px rgba(0,0,0,${(k * 0.55).toFixed(3)})`;
-    root.style.backgroundColor = `color-mix(in srgb, #0b0b0d ${Math.round(k * 100)}%, ${pageBgRef.current})`;
-  });
+    root.style.transitionProperty = "none";
+    frame.style.transformOrigin = "50% 0%";
+    frame.style.transform = `translate3d(0, ${(k * 14).toFixed(2)}px, 0) scale(${(1 - k * 0.07).toFixed(4)})`;
+    frame.style.borderRadius = `${(k * 28).toFixed(2)}px`;
+    frame.style.backgroundColor = bg;
+    frame.style.boxShadow = `0 26px 70px -26px rgba(0,0,0,${(k * 0.6).toFixed(3)})`;
+    root.style.backgroundColor = `color-mix(in srgb, #0b0b0d ${(k * 100).toFixed(1)}%, ${bg})`;
+  }, []);
+  useMotionValueEvent(sheetPull, "change", applyRecede);
+  // Switching theme from the sheet repaints the receded page too.
+  useEffect(() => {
+    if (touchAreaRef.current?.style.transform) applyRecede(sheetPull.get());
+  }, [theme.bg, applyRecede, sheetPull]);
   // The status bar (iPhone) wears the page colour while reading, and the
   // app's own colour comes back on the way out.
   useEffect(() => {
