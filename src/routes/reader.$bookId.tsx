@@ -853,6 +853,8 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   // control panel; a tap brings the controls.
   const [controlsVisible, setControlsVisible] = useState(false);
   const [resumeCard, setResumeCard] = useState<"in" | "out" | null>("in");
+  /** Bumped to open the pull sheet from elsewhere (the resume card). */
+  const [sheetSignal, setSheetSignal] = useState(0);
   const [selectedPassage, setSelectedPassage] = useState<SelectedPassage | null>(null);
   const [completedChapterIndexes, setCompletedChapterIndexes] = useState<number[]>([]);
   const [bookCompletionRecorded, setBookCompletionRecorded] = useState(false);
@@ -2941,7 +2943,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             leaving={resumeCard === "out"}
             onTap={() => {
               setResumeCard("out");
-              revealControls();
+              setSheetSignal((n) => n + 1);
             }}
             progress={overallProgress}
             chapterLabel={`Cap. ${romanize(chapterIndex + 1)}`}
@@ -3384,6 +3386,28 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         }}
         onListen={() => setListenOpen(true)}
         onMore={() => setPanelOpen(true)}
+        onNotes={() => {
+          setTocTab("highlights");
+          setTocOpen(true);
+        }}
+        openSignal={sheetSignal}
+        where={{
+          progress: overallProgress,
+          chapterIndex,
+          chapterCount: book.chapters.length,
+          chapterLabel: (i) => `Cap. ${romanize(i + 1)}`,
+          chapterTitle: chapter.title,
+          pageLabel:
+            settings.mode === "paginated" && chapterPageTotal > 0
+              ? `pág. ${chapterPageLabel} de ${chapterPageTotal}`
+              : `${Math.round(overallProgress * 100)}% lido`,
+          timeLeft: `${formatDuration(minutesLeftInBook)} para terminar`,
+          onSeek: (v) => {
+            const n = book.chapters.length;
+            const target = Math.min(n - 1, Math.floor(v * n));
+            jumpTo(target, Math.min(1, v * n - target));
+          },
+        }}
       />
 
       {/* Controls card (mockup 09) */}
@@ -3426,7 +3450,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                   color: chrome.card,
                 }}
               >
-                Cap. {romanize(previewChapter + 1)}
+                Cap. {romanize((scrubValue === null ? chapterIndex : previewChapter) + 1)}
                 {scrubValue === null && settings.mode === "paginated"
                   ? ` · pág. ${bookPage}`
                   : ` · ${Math.round(pct)}%`}
@@ -4080,8 +4104,8 @@ function ResumeCard({
       type="button"
       data-reader-action="true"
       onClick={onTap}
-      aria-label={`${chapterLabel}, ${detail}. Toque para abrir os controles.`}
-      className={`resume-card fixed bottom-[max(3.5rem,calc(env(safe-area-inset-bottom)+2.75rem))] left-1/2 z-[38] flex w-max max-w-[calc(100vw-2rem)] items-center gap-3 rounded-full py-2 pl-2 pr-5 text-left ${
+      aria-label={`${chapterLabel}, ${detail}. Toque para ver onde você está e mais opções.`}
+      className={`resume-card fixed inset-x-0 bottom-[max(3.5rem,calc(env(safe-area-inset-bottom)+2.75rem))] z-[38] mx-auto flex w-max max-w-[calc(100vw-2rem)] items-center gap-3 rounded-full py-2 pl-2 pr-5 text-left ${
         leaving ? "is-leaving" : ""
       }`}
       style={{

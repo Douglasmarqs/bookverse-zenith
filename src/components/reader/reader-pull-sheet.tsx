@@ -9,7 +9,15 @@ import {
   useTransform,
   type Variants,
 } from "motion/react";
-import { ArrowUp, Headphones, List, Minus, Plus, SlidersHorizontal } from "lucide-react";
+import {
+  ArrowUp,
+  Headphones,
+  List,
+  Minus,
+  NotebookPen,
+  Plus,
+  SlidersHorizontal,
+} from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Lumi, LumiFace } from "@/components/brand/lumi";
@@ -92,6 +100,9 @@ export function ReaderPullSheet({
   onToc,
   onListen,
   onMore,
+  onNotes,
+  where,
+  openSignal = 0,
 }: {
   /** Hide the handle (controls card or another panel is up). */
   hidden: boolean;
@@ -106,6 +117,20 @@ export function ReaderPullSheet({
   onToc: () => void;
   onListen: () => void;
   onMore: () => void;
+  onNotes: () => void;
+  /** Where the reader is — and a bar to jump anywhere in the book. */
+  where: {
+    progress: number;
+    chapterIndex: number;
+    chapterCount: number;
+    chapterLabel: (i: number) => string;
+    chapterTitle: string;
+    pageLabel: string;
+    timeLeft: string;
+    onSeek: (fraction: number) => void;
+  };
+  /** Bumped by the reader to open the sheet (e.g. tapping the resume card). */
+  openSignal?: number;
 }) {
   /** Mounted (pulling, open or closing). */
   const [open, setOpen] = useState(false);
@@ -147,6 +172,12 @@ export function ReaderPullSheet({
       if (isArmed) navigator.vibrate?.(8);
     }
   });
+
+  useEffect(() => {
+    if (!openSignal) return;
+    pull.current = null;
+    setOpen(true);
+  }, [openSignal]);
 
   useEffect(() => {
     if (hintBlocked || hidden) return;
@@ -406,10 +437,15 @@ export function ReaderPullSheet({
               animate={shown || reduce ? "show" : "hidden"}
               className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
             >
+              {/* Where you are */}
+              <motion.div variants={ITEM}>
+                <WhereCard where={where} chrome={chrome} accent={accent} />
+              </motion.div>
+
               {/* Lumi */}
               <motion.div
                 variants={ITEM}
-                className="relative overflow-hidden rounded-[22px] p-3"
+                className="relative mt-3 overflow-hidden rounded-[22px] p-3"
                 style={{ background: chrome.lilac }}
               >
                 {!reduce && (
@@ -586,11 +622,12 @@ export function ReaderPullSheet({
               </motion.div>
 
               {/* Shortcuts */}
-              <motion.div variants={ITEM} className="mt-4 grid grid-cols-3 gap-2">
+              <motion.div variants={ITEM} className="mt-4 grid grid-cols-4 gap-2">
                 {(
                   [
                     [List, "Sumário", onToc],
                     [Headphones, "Ouvir", onListen],
+                    [NotebookPen, "Notas", onNotes],
                     [SlidersHorizontal, "Ajustes", onMore],
                   ] as const
                 ).map(([Icon, label, fn]) => (
@@ -601,7 +638,7 @@ export function ReaderPullSheet({
                       close();
                       fn();
                     }}
-                    className="flex h-[52px] items-center justify-center gap-2 rounded-[16px] text-[13px] font-semibold"
+                    className="flex h-[60px] flex-col items-center justify-center gap-1 rounded-[16px] text-[12px] font-semibold active:scale-95 transition-transform"
                     style={{ background: chrome.surface2 }}
                   >
                     <Icon className="h-[18px] w-[18px]" /> {label}
@@ -613,5 +650,103 @@ export function ReaderPullSheet({
         </>
       )}
     </>
+  );
+}
+
+/** Where you are in the book, and a bar to jump anywhere in it. */
+function WhereCard({
+  where,
+  chrome,
+  accent,
+}: {
+  where: {
+    progress: number;
+    chapterIndex: number;
+    chapterCount: number;
+    chapterLabel: (i: number) => string;
+    chapterTitle: string;
+    pageLabel: string;
+    timeLeft: string;
+    onSeek: (fraction: number) => void;
+  };
+  chrome: Chrome;
+  accent: string;
+}) {
+  const [scrub, setScrub] = useState<number | null>(null);
+  const n = Math.max(1, where.chapterCount);
+  const value = scrub ?? where.progress;
+  const pct = Math.round(value * 100);
+  // While dragging, preview the chapter under the thumb; otherwise the real one.
+  const previewIdx = scrub === null ? where.chapterIndex : Math.min(n - 1, Math.floor(value * n));
+  const commit = () => {
+    if (scrub === null) return;
+    where.onSeek(scrub);
+    setScrub(null);
+  };
+  return (
+    <div className="rounded-[22px] p-3.5" style={{ background: chrome.surface2 }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p
+            className="text-[11px] font-bold uppercase tracking-[0.1em]"
+            style={{ color: chrome.muted }}
+          >
+            {scrub === null ? "Onde você está" : "Ir para"}
+          </p>
+          <p className="mt-0.5 truncate text-[15px] font-bold leading-tight">
+            {where.chapterLabel(previewIdx)}
+            {scrub === null && where.chapterTitle ? ` · ${where.chapterTitle}` : ""}
+          </p>
+          <p className="mt-0.5 text-[12.5px] font-semibold" style={{ color: chrome.muted }}>
+            {scrub === null ? `${where.pageLabel} · ${where.timeLeft}` : `${pct}% do livro`}
+          </p>
+        </div>
+        <span
+          className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-[13px] font-bold tabular-nums"
+          style={{
+            background: `conic-gradient(${accent} ${pct * 3.6}deg, ${chrome.line} 0deg)`,
+          }}
+        >
+          <span
+            className="grid h-[40px] w-[40px] place-items-center rounded-full"
+            style={{ background: chrome.surface2 }}
+          >
+            {pct}%
+          </span>
+        </span>
+      </div>
+      <div className="relative mt-3 h-7">
+        <div
+          className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full"
+          style={{ background: chrome.line }}
+        >
+          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: accent }} />
+        </div>
+        {n > 1 &&
+          n <= 60 &&
+          Array.from({ length: n - 1 }, (_, i) => (
+            <i
+              key={i}
+              aria-hidden
+              className="absolute top-1/2 h-1.5 w-0.5 -translate-y-1/2"
+              style={{ left: `${((i + 1) / n) * 100}%`, background: "rgba(0,0,0,.14)" }}
+            />
+          ))}
+        <input
+          type="range"
+          min={0}
+          max={1000}
+          value={Math.round(value * 1000)}
+          aria-label="Ir para outra parte do livro"
+          aria-valuetext={`${pct}%, ${where.chapterLabel(previewIdx)}`}
+          onChange={(e) => setScrub(Number(e.target.value) / 1000)}
+          onPointerUp={commit}
+          onKeyUp={commit}
+          onBlur={commit}
+          className="scrub-range absolute inset-x-[-11px] top-0 h-7 w-[calc(100%+22px)]"
+          style={{ ["--scrub-accent" as string]: accent }}
+        />
+      </div>
+    </div>
   );
 }
