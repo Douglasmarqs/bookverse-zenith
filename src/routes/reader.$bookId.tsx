@@ -18,7 +18,7 @@ import {
 } from "react";
 import type { User } from "firebase/auth";
 import { ensureUser, subscribeAuth } from "@/lib/firebase";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useMotionValue, useMotionValueEvent } from "motion/react";
 import "@fontsource-variable/literata/opsz.css";
 import "@fontsource/atkinson-hyperlegible/400.css";
 import "@fontsource/atkinson-hyperlegible/700.css";
@@ -855,6 +855,17 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   const [resumeCard, setResumeCard] = useState<"in" | "out" | null>("in");
   /** Bumped to open the pull sheet from elsewhere (the resume card). */
   const [sheetSignal, setSheetSignal] = useState(0);
+  /** Where you were before jumping from the sheet's chapter bar. */
+  const [jumpBack, setJumpBack] = useState<{
+    chapterIndex: number;
+    scrollRatio: number;
+    label: string;
+  } | null>(null);
+  const chapterTitles = useMemo(() => book.chapters.map((c) => c.title), [book.chapters]);
+  /** How far the pull sheet is up (0–1): the page recedes behind it. */
+  const sheetPull = useMotionValue(0);
+  const readerRootRef = useRef<HTMLDivElement>(null);
+  const pageBgRef = useRef("");
   const [selectedPassage, setSelectedPassage] = useState<SelectedPassage | null>(null);
   const [completedChapterIndexes, setCompletedChapterIndexes] = useState<number[]>([]);
   const [bookCompletionRecorded, setBookCompletionRecorded] = useState(false);
@@ -1023,6 +1034,37 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     [book.id],
   );
 
+  // Where each chapter sits in the whole book, by its length in words: a
+  // three-paragraph chapter isn't worth as much as a long one in "% lido",
+  // and the chapter bar shows chapters at their real size.
+  const bookMap = useMemo(() => {
+    const words = book.chapters.map((c) =>
+      c.paragraphs.reduce((n: number, p: string) => n + (p.match(/\S+/g)?.length ?? 0), 0),
+    );
+    const sized = words.map((w) => Math.max(40, w));
+    const total = sized.reduce((a, b) => a + b, 0) || 1;
+    const weights = sized.map((w) => w / total);
+    const starts: number[] = [];
+    let acc = 0;
+    for (const w of weights) {
+      starts.push(acc);
+      acc += w;
+    }
+    const n = weights.length;
+    const toFraction = (ch: number, r: number) => {
+      const i = Math.max(0, Math.min(n - 1, ch));
+      return Math.min(1, (starts[i] ?? 0) + (weights[i] ?? 0) * Math.max(0, Math.min(1, r)));
+    };
+    const fromFraction = (v: number) => {
+      const x = Math.max(0, Math.min(1, v));
+      let i = n - 1;
+      while (i > 0 && (starts[i] ?? 0) > x) i--;
+      const w = weights[i] || 1;
+      return { chapter: i, ratio: Math.max(0, Math.min(1, (x - (starts[i] ?? 0)) / w)) };
+    };
+    return { weights, starts, toFraction, fromFraction };
+  }, [book.chapters]);
+
   const makeProgress = useCallback(
     (
       nextChapterIndex: number,
@@ -1031,17 +1073,14 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     ): ReadingProgress => ({
       chapterIndex: nextChapterIndex,
       scrollRatio: nextScrollRatio,
-      overallRatio: Math.min(
-        1,
-        (nextChapterIndex + Math.max(0, Math.min(1, nextScrollRatio))) / book.chapters.length,
-      ),
+      overallRatio: bookMap.toFraction(nextChapterIndex, nextScrollRatio),
       chapterCount: book.chapters.length,
       ...(page ? { pageIndex: page.index, pageCount: page.count } : {}),
       completedChapterIndexes,
       bookCompletionRecorded,
       updatedAt: Date.now(),
     }),
-    [book.chapters.length, bookCompletionRecorded, completedChapterIndexes],
+    [book.chapters.length, bookCompletionRecorded, completedChapterIndexes, bookMap],
   );
 
   const onScroll = useCallback(() => {
@@ -1864,6 +1903,30 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   useEffect(() => () => stopAmbient(), []);
 
   const theme = THEME_STYLES[settings.theme];
+  pageBgRef.current = theme.bg;
+  // As the pull sheet rises, the page recedes behind it like a card (iOS
+  // style): it shrinks a touch, drops, rounds its corners and the room
+  // around it darkens. Written straight to the DOM — no re-render per frame.
+  useMotionValueEvent(sheetPull, "change", (p) => {
+    const page = contentRef.current;
+    const root = readerRootRef.current;
+    if (!page || !root) return;
+    if (p <= 0.002) {
+      page.style.transform = "";
+      page.style.borderRadius = "";
+      page.style.boxShadow = "";
+      page.style.backgroundColor = "";
+      root.style.backgroundColor = pageBgRef.current;
+      return;
+    }
+    const k = Math.min(1, p);
+    page.style.transformOrigin = "50% 0%";
+    page.style.transform = `translate3d(0, ${(k * 16).toFixed(1)}px, 0) scale(${(1 - k * 0.075).toFixed(4)})`;
+    page.style.borderRadius = `${(k * 26).toFixed(1)}px`;
+    page.style.backgroundColor = pageBgRef.current;
+    page.style.boxShadow = `0 24px 70px -24px rgba(0,0,0,${(k * 0.55).toFixed(3)})`;
+    root.style.backgroundColor = `color-mix(in srgb, #0b0b0d ${Math.round(k * 100)}%, ${pageBgRef.current})`;
+  });
   // The status bar (iPhone) wears the page colour while reading, and the
   // app's own colour comes back on the way out.
   useEffect(() => {
@@ -1914,10 +1977,10 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         lilac: "#e3e0ff",
       };
 
-  const overallProgress = useMemo(() => {
-    const per = 1 / book.chapters.length;
-    return Math.min(1, chapterIndex * per + scrollRatio * per);
-  }, [book.chapters.length, chapterIndex, scrollRatio]);
+  const overallProgress = useMemo(
+    () => bookMap.toFraction(chapterIndex, scrollRatio),
+    [bookMap, chapterIndex, scrollRatio],
+  );
 
   // Word counts drive Kindle-style "time left" estimates (≈230 words/min).
   const chapterWords = useMemo(
@@ -2550,6 +2613,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
 
   return (
     <div
+      ref={readerRootRef}
       className="fixed inset-0 z-30 flex flex-col transition-colors duration-300"
       style={{ backgroundColor: theme.bg, color: theme.fg }}
       onPointerMove={(e) => {
@@ -3402,12 +3466,32 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               ? `pág. ${chapterPageLabel} de ${chapterPageTotal}`
               : `${Math.round(overallProgress * 100)}% lido`,
           timeLeft: `${formatDuration(minutesLeftInBook)} para terminar`,
+          weights: bookMap.weights,
+          starts: bookMap.starts,
+          titles: chapterTitles,
           onSeek: (v) => {
-            const n = book.chapters.length;
-            const target = Math.min(n - 1, Math.floor(v * n));
-            jumpTo(target, Math.min(1, v * n - target));
+            // Remember where you were, Kindle-style, until you go back.
+            setJumpBack(
+              (b) =>
+                b ?? {
+                  chapterIndex,
+                  scrollRatio,
+                  label: `Cap. ${romanize(chapterIndex + 1)}${
+                    settings.mode === "paginated" ? ` · pág. ${chapterPageLabel}` : ""
+                  }`,
+                },
+            );
+            const { chapter: target, ratio } = bookMap.fromFraction(v);
+            jumpTo(target, ratio);
+          },
+          backLabel: jumpBack?.label ?? null,
+          onBack: () => {
+            if (!jumpBack) return;
+            jumpTo(jumpBack.chapterIndex, jumpBack.scrollRatio);
+            setJumpBack(null);
           },
         }}
+        pullOut={sheetPull}
       />
 
       {/* Controls card (mockup 09) */}
@@ -3428,13 +3512,12 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         {(() => {
           const n = book.chapters.length;
           const value = scrubValue ?? Math.round(overallProgress * 1000);
-          const previewChapter = Math.min(n - 1, Math.floor((value / 1000) * n));
+          const previewChapter = bookMap.fromFraction(value / 1000).chapter;
           const pct = value / 10;
           const commit = () => {
             if (scrubValue === null) return;
-            const v = scrubValue / 1000;
-            const target = Math.min(n - 1, Math.floor(v * n));
-            jumpTo(target, Math.min(1, v * n - target));
+            const { chapter: target, ratio } = bookMap.fromFraction(scrubValue / 1000);
+            jumpTo(target, ratio);
             setScrubValue(null);
           };
           return (
@@ -3470,7 +3553,10 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                   <i
                     key={i}
                     className="absolute top-[44px] h-1.5 w-0.5"
-                    style={{ left: `${((i + 1) / n) * 100}%`, background: "rgba(0,0,0,.14)" }}
+                    style={{
+                      left: `${(bookMap.starts[i + 1] ?? (i + 1) / n) * 100}%`,
+                      background: "rgba(0,0,0,.14)",
+                    }}
                   />
                 ))}
               <input

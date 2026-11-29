@@ -7,11 +7,15 @@ import {
   useMotionValueEvent,
   useReducedMotion,
   useTransform,
+  type MotionValue,
   type Variants,
 } from "motion/react";
 import {
   ArrowUp,
+  ChevronLeft,
+  ChevronRight,
   Headphones,
+  Undo2,
   List,
   Minus,
   NotebookPen,
@@ -103,6 +107,7 @@ export function ReaderPullSheet({
   onNotes,
   where,
   openSignal = 0,
+  pullOut,
 }: {
   /** Hide the handle (controls card or another panel is up). */
   hidden: boolean;
@@ -119,18 +124,11 @@ export function ReaderPullSheet({
   onMore: () => void;
   onNotes: () => void;
   /** Where the reader is — and a bar to jump anywhere in the book. */
-  where: {
-    progress: number;
-    chapterIndex: number;
-    chapterCount: number;
-    chapterLabel: (i: number) => string;
-    chapterTitle: string;
-    pageLabel: string;
-    timeLeft: string;
-    onSeek: (fraction: number) => void;
-  };
+  where: Where;
   /** Bumped by the reader to open the sheet (e.g. tapping the resume card). */
   openSignal?: number;
+  /** Mirrors how far the sheet is up (0–1), so the page can recede. */
+  pullOut?: MotionValue<number>;
 }) {
   /** Mounted (pulling, open or closing). */
   const [open, setOpen] = useState(false);
@@ -165,6 +163,7 @@ export function ReaderPullSheet({
   const lumiRotate = useTransform(progress, [0, 1], [-30, 0]);
   const sheetScale = useTransform(progress, [0, 1], [0.94, 1]);
   useMotionValueEvent(progress, "change", (p) => {
+    pullOut?.set(p);
     if (p > 0.32 && !shown) setShown(true);
     const isArmed = p > 0.3;
     if (pull.current?.from === "handle" && isArmed !== armed) {
@@ -212,7 +211,7 @@ export function ReaderPullSheet({
       0,
       reduce
         ? { duration: 0.15 }
-        : { type: "spring", stiffness: 330, damping: 30, mass: 0.9, velocity },
+        : { type: "spring", stiffness: 300, damping: 27, mass: 0.95, velocity },
     ).then(() => setSettled(true));
   }
   function close(velocity = 0) {
@@ -224,7 +223,7 @@ export function ReaderPullSheet({
       heightRef.current + 40,
       reduce
         ? { duration: 0.12 }
-        : { type: "spring", stiffness: 420, damping: 40, velocity, restDelta: 2 },
+        : { type: "spring", stiffness: 380, damping: 38, velocity, restDelta: 2, delay: 0.05 },
     ).then(() => setOpen(false));
   }
 
@@ -365,7 +364,7 @@ export function ReaderPullSheet({
         <>
           <motion.div
             data-reader-action="true"
-            className="fixed inset-0 z-[55] bg-black/40"
+            className="fixed inset-0 z-[55] bg-black/25"
             style={{ opacity: progress }}
             onClick={() => close()}
           />
@@ -653,99 +652,273 @@ export function ReaderPullSheet({
   );
 }
 
-/** Where you are in the book, and a bar to jump anywhere in it. */
-function WhereCard({
-  where,
-  chrome,
-  accent,
-}: {
-  where: {
-    progress: number;
-    chapterIndex: number;
-    chapterCount: number;
-    chapterLabel: (i: number) => string;
-    chapterTitle: string;
-    pageLabel: string;
-    timeLeft: string;
-    onSeek: (fraction: number) => void;
-  };
-  chrome: Chrome;
-  accent: string;
-}) {
-  const [scrub, setScrub] = useState<number | null>(null);
+export interface Where {
+  progress: number;
+  chapterIndex: number;
+  chapterCount: number;
+  chapterLabel: (i: number) => string;
+  chapterTitle: string;
+  pageLabel: string;
+  timeLeft: string;
+  /** Share of the book each chapter takes (by words) and where it starts. */
+  weights: number[];
+  starts: number[];
+  titles: string[];
+  onSeek: (fraction: number) => void;
+  /** "Back to where you were" after a jump, when there is one. */
+  backLabel: string | null;
+  onBack: () => void;
+}
+
+/** "FavorFecharOsOlhos-2" → "Favor Fechar Os Olhos 2" (file-name titles). */
+function humanize(t: string) {
+  const s = t.replace(/[_-]+/g, " ").trim();
+  return /\s/.test(s) ? s : s.replace(/([a-zà-ÿ])([A-ZÀ-Þ0-9])/g, "$1 $2");
+}
+
+/**
+ * Where you are, and the whole book as a bar of chapters at their real
+ * size. Drag (or tap) anywhere: a bubble follows your finger with the
+ * chapter you'd land in, starts of chapters pull the thumb like magnets,
+ * and after a jump "Voltar" takes you back to where you were.
+ */
+function WhereCard({ where, chrome, accent }: { where: Where; chrome: Chrome; accent: string }) {
   const n = Math.max(1, where.chapterCount);
+  const [scrub, setScrub] = useState<number | null>(null);
+  const rail = useRef<HTMLDivElement>(null);
+  const lastIdx = useRef(-1);
   const value = scrub ?? where.progress;
-  const pct = Math.round(value * 100);
-  // While dragging, preview the chapter under the thumb; otherwise the real one.
-  const previewIdx = scrub === null ? where.chapterIndex : Math.min(n - 1, Math.floor(value * n));
-  const commit = () => {
-    if (scrub === null) return;
-    where.onSeek(scrub);
-    setScrub(null);
+  const idxAt = (v: number) => {
+    let i = n - 1;
+    while (i > 0 && (where.starts[i] ?? 0) > v) i--;
+    return i;
   };
+  const idx = scrub === null ? where.chapterIndex : idxAt(value);
+  const pct = Math.round(value * 100);
+  const R = 19;
+  const C = 2 * Math.PI * R;
+
+  const fromX = (clientX: number) => {
+    const r = rail.current?.getBoundingClientRect();
+    if (!r) return value;
+    let v = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+    // Chapter starts are magnetic.
+    for (const st of where.starts) {
+      if (Math.abs(v - st) * r.width < 9) {
+        v = st;
+        break;
+      }
+    }
+    return v;
+  };
+  const move = (v: number) => {
+    setScrub(v);
+    const i = idxAt(v);
+    if (lastIdx.current !== -1 && i !== lastIdx.current) navigator.vibrate?.(4);
+    lastIdx.current = i;
+  };
+  const commit = (v: number | null) => {
+    lastIdx.current = -1;
+    setScrub(null);
+    if (v !== null && Math.abs(v - where.progress) > 0.0005) where.onSeek(v);
+  };
+  const goChapter = (i: number) => {
+    const t = Math.max(0, Math.min(n - 1, i));
+    where.onSeek(where.starts[t] ?? 0);
+  };
+
+  const dense = n > 60;
+  const gap = n <= 24 ? 3 : n <= 60 ? 1.5 : 0;
+  const railW = rail.current?.clientWidth ?? 300;
+  const bubbleX = Math.max(78, Math.min(railW - 78, value * railW));
+
   return (
-    <div className="rounded-[22px] p-3.5" style={{ background: chrome.surface2 }}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+    <div className="rounded-[24px] p-3.5" style={{ background: chrome.surface2 }}>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
           <p
             className="text-[11px] font-bold uppercase tracking-[0.1em]"
             style={{ color: chrome.muted }}
           >
-            {scrub === null ? "Onde você está" : "Ir para"}
+            Onde você está
           </p>
-          <p className="mt-0.5 truncate text-[15px] font-bold leading-tight">
-            {where.chapterLabel(previewIdx)}
-            {scrub === null && where.chapterTitle ? ` · ${where.chapterTitle}` : ""}
+          <p className="mt-0.5 truncate text-[15.5px] font-bold leading-tight">
+            {where.chapterLabel(where.chapterIndex)}
+            {where.chapterTitle ? ` · ${humanize(where.chapterTitle)}` : ""}
           </p>
           <p className="mt-0.5 text-[12.5px] font-semibold" style={{ color: chrome.muted }}>
-            {scrub === null ? `${where.pageLabel} · ${where.timeLeft}` : `${pct}% do livro`}
+            {where.pageLabel} · {where.timeLeft}
           </p>
         </div>
-        <span
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-[13px] font-bold tabular-nums"
-          style={{
-            background: `conic-gradient(${accent} ${pct * 3.6}deg, ${chrome.line} 0deg)`,
-          }}
-        >
-          <span
-            className="grid h-[40px] w-[40px] place-items-center rounded-full"
-            style={{ background: chrome.surface2 }}
-          >
-            {pct}%
-          </span>
+        <span className="relative grid h-[52px] w-[52px] shrink-0 place-items-center">
+          <svg width="52" height="52" viewBox="0 0 52 52" className="absolute inset-0 -rotate-90">
+            <circle cx="26" cy="26" r={R} fill="none" stroke={chrome.line} strokeWidth="5" />
+            <circle
+              cx="26"
+              cy="26"
+              r={R}
+              fill="none"
+              stroke={accent}
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeDasharray={C}
+              strokeDashoffset={C * (1 - value)}
+              style={{
+                transition:
+                  scrub === null ? "stroke-dashoffset 600ms cubic-bezier(.16,1,.3,1)" : "none",
+              }}
+            />
+          </svg>
+          <span className="relative text-[13px] font-bold tabular-nums">{pct}%</span>
         </span>
       </div>
-      <div className="relative mt-3 h-7">
+
+      {/* The book, chapter by chapter */}
+      <div className="relative mt-4 select-none">
+        <AnimatePresence>
+          {scrub !== null && (
+            <motion.div
+              initial={{ opacity: 0, y: 8, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.94, transition: { duration: 0.15 } }}
+              transition={{ type: "spring", stiffness: 520, damping: 32 }}
+              className="pointer-events-none absolute bottom-[calc(100%+8px)] z-10 w-[156px] -translate-x-1/2 rounded-[14px] px-3 py-2 shadow-xl"
+              style={{ left: bubbleX, background: chrome.ink, color: chrome.card }}
+            >
+              <p className="flex items-baseline justify-between gap-2 text-[13px] font-bold">
+                <span>{where.chapterLabel(idx)}</span>
+                <span className="tabular-nums opacity-70">{pct}%</span>
+              </p>
+              <p className="truncate text-[11.5px] opacity-75">
+                {humanize(where.titles[idx] ?? "") || "—"}
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <div
-          className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full"
-          style={{ background: chrome.line }}
-        >
-          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: accent }} />
-        </div>
-        {n > 1 &&
-          n <= 60 &&
-          Array.from({ length: n - 1 }, (_, i) => (
-            <i
-              key={i}
-              aria-hidden
-              className="absolute top-1/2 h-1.5 w-0.5 -translate-y-1/2"
-              style={{ left: `${((i + 1) / n) * 100}%`, background: "rgba(0,0,0,.14)" }}
-            />
-          ))}
-        <input
-          type="range"
-          min={0}
-          max={1000}
-          value={Math.round(value * 1000)}
+          ref={rail}
+          role="slider"
+          tabIndex={0}
           aria-label="Ir para outra parte do livro"
-          aria-valuetext={`${pct}%, ${where.chapterLabel(previewIdx)}`}
-          onChange={(e) => setScrub(Number(e.target.value) / 1000)}
-          onPointerUp={commit}
-          onKeyUp={commit}
-          onBlur={commit}
-          className="scrub-range absolute inset-x-[-11px] top-0 h-7 w-[calc(100%+22px)]"
-          style={{ ["--scrub-accent" as string]: accent }}
-        />
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+          aria-valuetext={`${pct}%, ${where.chapterLabel(idx)}`}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            move(fromX(e.clientX));
+          }}
+          onPointerMove={(e) => {
+            if (scrub === null) return;
+            move(fromX(e.clientX));
+          }}
+          onPointerUp={(e) => commit(fromX(e.clientX))}
+          onPointerCancel={() => commit(null)}
+          onKeyDown={(e) => {
+            const step = e.key === "ArrowRight" ? 0.01 : e.key === "ArrowLeft" ? -0.01 : 0;
+            if (e.key === "PageDown") return goChapter(where.chapterIndex + 1);
+            if (e.key === "PageUp") return goChapter(where.chapterIndex - 1);
+            if (step) {
+              e.preventDefault();
+              where.onSeek(Math.max(0, Math.min(1, where.progress + step)));
+            }
+          }}
+          className="relative h-9 cursor-pointer touch-none outline-none"
+        >
+          <div className="absolute inset-x-0 top-1/2 flex h-[10px] -translate-y-1/2 items-center">
+            {dense ? (
+              <div
+                className="relative h-[6px] w-full overflow-hidden rounded-full"
+                style={{ background: chrome.line }}
+              >
+                <div
+                  className="absolute inset-y-0 left-0 rounded-full"
+                  style={{ width: `${value * 100}%`, background: accent }}
+                />
+              </div>
+            ) : (
+              where.weights.map((w, i) => {
+                const st = where.starts[i] ?? 0;
+                const fill = Math.max(0, Math.min(1, (value - st) / (w || 1)));
+                const here = i === idx;
+                return (
+                  <span
+                    key={i}
+                    className="relative block overflow-hidden rounded-full transition-[height] duration-200"
+                    style={{
+                      flex: `${w} 1 0`,
+                      marginRight: i < n - 1 ? gap : 0,
+                      height: here ? 10 : 6,
+                      background: chrome.line,
+                      minWidth: 2,
+                    }}
+                  >
+                    <span
+                      className="absolute inset-y-0 left-0"
+                      style={{
+                        width: `${fill * 100}%`,
+                        background: accent,
+                        opacity: here ? 1 : 0.85,
+                      }}
+                    />
+                  </span>
+                );
+              })
+            )}
+          </div>
+          <span
+            className="pointer-events-none absolute top-1/2 grid h-[26px] w-[26px] place-items-center rounded-full bg-white transition-transform duration-150"
+            style={{
+              left: `${value * 100}%`,
+              boxShadow: `0 0 0 3px ${accent}, 0 6px 16px -4px rgba(0,0,0,.35)`,
+              transform: `translate(-50%, -50%) scale(${scrub === null ? 1 : 1.2})`,
+            }}
+          >
+            <span className="h-2 w-2 rounded-full" style={{ background: accent }} />
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-2.5 flex items-center gap-1.5">
+        <AnimatePresence initial={false}>
+          {where.backLabel && (
+            <motion.button
+              key="back"
+              type="button"
+              initial={{ opacity: 0, scale: 0.8, width: 0 }}
+              animate={{ opacity: 1, scale: 1, width: "auto" }}
+              exit={{ opacity: 0, scale: 0.8, width: 0 }}
+              transition={{ type: "spring", stiffness: 480, damping: 34 }}
+              onClick={where.onBack}
+              className="flex h-8 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap rounded-full px-3 text-[12px] font-bold text-white"
+              style={{ background: accent }}
+            >
+              <Undo2 className="h-3.5 w-3.5" /> Voltar · {where.backLabel}
+            </motion.button>
+          )}
+        </AnimatePresence>
+        <span className="flex-1" />
+        <button
+          type="button"
+          aria-label="Capítulo anterior"
+          disabled={where.chapterIndex === 0}
+          onClick={() => goChapter(where.chapterIndex - 1)}
+          className="flex h-8 items-center gap-0.5 rounded-full px-2.5 text-[12px] font-semibold active:scale-95 disabled:opacity-35"
+          style={{ background: chrome.card }}
+        >
+          <ChevronLeft className="h-3.5 w-3.5" /> Cap.
+        </button>
+        <button
+          type="button"
+          aria-label="Próximo capítulo"
+          disabled={where.chapterIndex >= n - 1}
+          onClick={() => goChapter(where.chapterIndex + 1)}
+          className="flex h-8 items-center gap-0.5 rounded-full px-2.5 text-[12px] font-semibold active:scale-95 disabled:opacity-35"
+          style={{ background: chrome.card }}
+        >
+          Cap. <ChevronRight className="h-3.5 w-3.5" />
+        </button>
       </div>
     </div>
   );
