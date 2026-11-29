@@ -2404,7 +2404,9 @@ select,
 
 /* Reader — the page rises in when a book opens (any format). */
 .reader-in {
-  animation: reader-in 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  /* backwards: once done, inline transforms (the page receding behind the
+     pull sheet) take over. */
+  animation: reader-in 560ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 @keyframes reader-in {
   from {
