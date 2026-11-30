@@ -11,10 +11,14 @@ margens.
 - **Sete ambientes** para o app inteiro, incluindo Alto contraste.
 - **Hábito:** ritual diário de leitura, metas, desafios e ranking.
 
+**Aplicativo:** [BookVerse na Vercel](https://bookverse-zenith.vercel.app)
+
 ## Comandos
 
+Use Node.js 24, a mesma versão da hospedagem.
+
 ```bash
-npm install
+npm ci --ignore-scripts
 npm run dev      # desenvolvimento em http://localhost:8080
 npm run build    # produção (.output/)
 npm run lint
@@ -22,3 +26,5 @@ npx tsc --noEmit
 ```
 
 Veja [DEPLOY.md](DEPLOY.md) para publicar.
+
+As funções do Firebase têm dependências e instruções próprias em [functions/](functions/README.md).

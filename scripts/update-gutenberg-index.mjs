@@ -19,6 +19,7 @@ const FEEDS = [
   ...(process.env.PG_CATALOG_FEED ? [process.env.PG_CATALOG_FEED] : []),
   "https://gutenberg.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz",
   "https://aleph.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz",
+  "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz",
 ];
 const OUT = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -32,11 +33,18 @@ const OUT = join(
 async function download() {
   for (const url of FEEDS) {
     try {
-      const r = await fetch(url, { headers: { "User-Agent": "BookVerse catalogue updater" } });
+      const r = await fetch(url, {
+        headers: { "User-Agent": "BookVerse catalogue updater" },
+        signal: AbortSignal.timeout(45_000),
+      });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const buf = Buffer.from(await r.arrayBuffer());
+      const csv = gunzipSync(buf).toString("utf8");
+      if (!csv.startsWith("Text#,Type,Issued,Title,Language,Authors,")) {
+        throw new Error("unexpected catalogue header");
+      }
       console.log(`downloaded ${(buf.length / 1048576).toFixed(1)} MB from ${url}`);
-      return buf;
+      return csv;
     } catch (err) {
       console.warn(`skipping ${url}: ${err.message}`);
     }
@@ -78,7 +86,7 @@ function* rows(text) {
 const LIFE_DATES =
   /,\s*(?:ca\.\s*)?-?\d{1,4}\??\s*(?:BCE)?\s*-?\s*(?:ca\.\s*)?\d{0,4}\??\s*(?:BCE)?\s*$/i;
 
-const text = gunzipSync(await download()).toString("utf8");
+const text = await download();
 const lines = [];
 let header = true;
 for (const c of rows(text)) {
