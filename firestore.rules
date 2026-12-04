@@ -36,8 +36,10 @@ service cloud.firestore {
       // Ranking fields are only changed by `recordReadingMilestone` on the
       // server. A browser may edit identity fields, but cannot submit an XP
       // value, streak or completion count directly.
+      // The profile is public to other readers: never an e-mail on it.
       allow create: if owns(uid)
         && request.resource.data.uid == uid
+        && !('email' in request.resource.data)
         && request.resource.data.xp == 0
         && request.resource.data.booksCompleted == 0
         && request.resource.data.chaptersRead == 0
@@ -55,7 +57,13 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'displayName', 'username', 'bio', 'email', 'photoURL',
           'customPhotoDataUrl', 'updatedAt'
-        ]);
+        ])
+        // 'email' is listed only so older profiles can drop it.
+        && !('email' in request.resource.data)
+        && (!('customPhotoDataUrl' in request.resource.data)
+          || request.resource.data.customPhotoDataUrl == null
+          || (request.resource.data.customPhotoDataUrl is string
+            && request.resource.data.customPhotoDataUrl.size() < 400000));
       allow delete: if owns(uid);
 
       match /library/{bookId} {
@@ -98,24 +106,24 @@ service cloud.firestore {
     // Resenhas da comunidade: leitura para qualquer usuário logado;
     // cada leitor só escreve a própria resenha (doc id = uid) e contas
     // anônimas não publicam — é preciso ter conta real (Google/e-mail).
+    function validReview(reviewUid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'avatarEmoji', 'rating', 'text',
+          'spoiler', 'createdAt', 'updatedAt'
+        ])
+        && d.uid == reviewUid
+        && d.rating is number && d.rating >= 0 && d.rating <= 5
+        && d.text is string && d.text.size() <= 2000
+        && (!('displayName' in d) || (d.displayName is string && d.displayName.size() <= 80));
+    }
+
     match /books/{bookId}/reviews/{reviewUid} {
       allow read: if request.auth != null;
-      allow create: if request.auth != null
+      allow create, update: if request.auth != null
         && request.auth.uid == reviewUid
         && request.auth.token.firebase.sign_in_provider != 'anonymous'
-        && request.resource.data.rating is number
-        && request.resource.data.rating >= 0
-        && request.resource.data.rating <= 5
-        && request.resource.data.text is string
-        && request.resource.data.text.size() <= 2000;
-      allow update: if request.auth != null
-        && request.auth.uid == reviewUid
-        && request.auth.token.firebase.sign_in_provider != 'anonymous'
-        && request.resource.data.rating is number
-        && request.resource.data.rating >= 0
-        && request.resource.data.rating <= 5
-        && request.resource.data.text is string
-        && request.resource.data.text.size() <= 2000;
+        && validReview(reviewUid);
       allow delete: if request.auth != null && request.auth.uid == reviewUid;
 
       // Curtidas: um doc por curtida (doc id = uid de quem curtiu),
