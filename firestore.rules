@@ -121,7 +121,16 @@ service cloud.firestore {
         && d.uid == reviewUid
         && d.rating is number && d.rating >= 0 && d.rating <= 5
         && d.text is string && d.text.size() <= 2000
-        && (!('displayName' in d) || (d.displayName is string && d.displayName.size() <= 80));
+        && (!('displayName' in d) || (d.displayName is string && d.displayName.size() <= 80))
+        && (!('photoURL' in d) || d.photoURL == null
+          || (d.photoURL is string && d.photoURL.size() <= 1000))
+        && (!('avatarEmoji' in d) || d.avatarEmoji == null
+          || (d.avatarEmoji is string && d.avatarEmoji.size() <= 16))
+        && (!('spoiler' in d) || d.spoiler is bool)
+        && (!('updatedAt' in d) || d.updatedAt == request.time)
+        // createdAt: carimbado pelo servidor na criação; depois, imutável.
+        && (!('createdAt' in d) || d.createdAt == request.time
+          || (resource != null && d.createdAt == resource.data.createdAt));
     }
 
     match /books/{bookId}/reviews/{reviewUid} {

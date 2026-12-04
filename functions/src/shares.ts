@@ -2,7 +2,8 @@
  * Indicações (shares/{id}) — server side:
  *  - a new comment pings the other participants by push (only those who
  *    turned Lumi's notifications on, see reminders.ts / src/lib/push.ts);
- *  - deleting an indicação takes its conversation with it.
+ *  - deleting an indicação takes its conversation with it;
+ *  - a deleted account takes its server-only history with it.
  */
 import { onDocumentCreated, onDocumentDeleted } from "firebase-functions/v2/firestore";
 import { getApps, initializeApp } from "firebase-admin/app";
@@ -47,5 +48,17 @@ export const cleanupShare = onDocumentDeleted(
   async (event) => {
     const db = getFirestore();
     await db.recursiveDelete(db.collection(`shares/${event.params.shareId}/comments`));
+  },
+);
+
+/**
+ * Account deletion removes users/{uid} last; its server-only history
+ * (gamificationEvents, which the browser cannot touch) goes with it.
+ */
+export const cleanupDeletedProfile = onDocumentDeleted(
+  { document: "users/{uid}", maxInstances: 5 },
+  async (event) => {
+    const db = getFirestore();
+    await db.recursiveDelete(db.collection(`users/${event.params.uid}/gamificationEvents`));
   },
 );

@@ -428,6 +428,7 @@ async function proxyOne(
     return new Response(r.body, {
       headers: {
         "Content-Type": "application/epub+zip",
+        "X-Content-Type-Options": "nosniff",
         ...(len ? { "Content-Length": String(len) } : {}),
         "Cache-Control": "public, max-age=86400, s-maxage=604800",
       },

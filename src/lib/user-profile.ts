@@ -165,7 +165,7 @@ async function ensureUserProfileOnce(user: User): Promise<void> {
       await withDeadline(
         setDoc(ref, {
           uid: user.uid,
-          displayName: user.displayName || user.email?.split("@")[0] || "Leitor",
+          displayName: user.displayName || "Leitor",
           // No e-mail here: this document is public to other readers (the
           // ranking shows names and XP). The address lives in Auth only.
           photoURL: user.photoURL ?? null,
@@ -363,6 +363,8 @@ export async function deleteUserData(uid: string): Promise<void> {
   await deleteCollection(`users/${uid}/reviewIndex`);
   // The push reminder (tokens of this person's devices).
   await deleteDoc(doc(fb.db, "pushReminders", uid)).catch(() => {});
+  // Indicações: comentários, participação e as criadas por esta conta.
+  await import("./shares").then((m) => m.forgetMeInShares(uid)).catch(() => {});
   try {
     await deleteDoc(doc(fb.db, "users", uid));
   } catch (err) {

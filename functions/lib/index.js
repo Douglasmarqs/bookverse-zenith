@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deletePrivateFiles = exports.recordReadingMilestone = exports.recommendNextBook = exports.askLumi = exports.cleanupShare = exports.notifyShareComment = exports.sendReadingReminders = exports.getGoogleBookMeta = exports.searchGoogleBooks = exports.getPublicDomainBook = exports.searchPublicDomainBooks = void 0;
+exports.deletePrivateFiles = exports.recordReadingMilestone = exports.recommendNextBook = exports.askLumi = exports.cleanupDeletedProfile = exports.cleanupShare = exports.notifyShareComment = exports.sendReadingReminders = exports.getGoogleBookMeta = exports.searchGoogleBooks = exports.getPublicDomainBook = exports.searchPublicDomainBooks = void 0;
 /**
  * askLumi — callable Cloud Function that proxies chat turns to Groq on
  * behalf of the "Lumi" owl reading companion. The API key never reaches
@@ -45,6 +45,7 @@ Object.defineProperty(exports, "sendReadingReminders", { enumerable: true, get: 
 var shares_1 = require("./shares");
 Object.defineProperty(exports, "notifyShareComment", { enumerable: true, get: function () { return shares_1.notifyShareComment; } });
 Object.defineProperty(exports, "cleanupShare", { enumerable: true, get: function () { return shares_1.cleanupShare; } });
+Object.defineProperty(exports, "cleanupDeletedProfile", { enumerable: true, get: function () { return shares_1.cleanupDeletedProfile; } });
 const GROQ_API_KEY = (0, params_1.defineSecret)("GROQ_API_KEY");
 // If this exact model gets retired/renamed on Groq's side, check the
 // current list at https://console.groq.com/docs/models and update this
@@ -208,6 +209,8 @@ function mondayFor(dateKey) {
 /** Server-authoritative milestones protect the meaningful reading metrics.
  * The browser can request an event, but it cannot choose XP values and each
  * resource gets a deterministic idempotency record under the account. */
+/** Scoring events per reader per day (~60 chapters is a very long day). */
+const DAILY_XP_EVENTS = 80;
 exports.recordReadingMilestone = (0, https_1.onCall)({ cors: true, maxInstances: 20 }, async (request) => {
     if (!request.auth || request.auth.token.firebase?.sign_in_provider === "anonymous") {
         throw new https_1.HttpsError("unauthenticated", "Use uma conta para registrar a leitura.");
@@ -281,19 +284,25 @@ exports.recordReadingMilestone = (0, https_1.onCall)({ cors: true, maxInstances:
             "review-published": 15,
             "reading-session": 0,
         };
-        const xp = points[input.type];
+        // Anti-farming: a script could invent endless "chapters". Past a
+        // generous daily number of scoring events, events still count for
+        // the streak but give no XP and no chapter/page totals.
+        const dayEvents = data.xpDay === today ? Number(data.xpDayEvents ?? 0) : 0;
+        const capped = points[input.type] > 0 && dayEvents >= DAILY_XP_EVENTS;
+        const xp = capped ? 0 : points[input.type];
+        const chapter = input.type === "chapter-completed" && !capped;
         const patch = {
+            xpDay: today,
+            xpDayEvents: dayEvents + (xp > 0 ? 1 : 0),
             xp: Number(data.xp ?? 0) + xp,
             weeklyXp: (sameWeek ? Number(data.weeklyXp ?? 0) : 0) + xp,
-            weeklyChaptersRead: (sameWeek ? Number(data.weeklyChaptersRead ?? 0) : 0) +
-                (input.type === "chapter-completed" ? 1 : 0),
+            weeklyChaptersRead: (sameWeek ? Number(data.weeklyChaptersRead ?? 0) : 0) + (chapter ? 1 : 0),
             weeklyBooksAdded: (sameWeek ? Number(data.weeklyBooksAdded ?? 0) : 0) +
                 (input.type === "book-added" ? 1 : 0),
             weekStart,
             monthStart,
             monthlyXp: (sameMonth ? Number(data.monthlyXp ?? 0) : 0) + xp,
-            monthlyChaptersRead: (sameMonth ? Number(data.monthlyChaptersRead ?? 0) : 0) +
-                (input.type === "chapter-completed" ? 1 : 0),
+            monthlyChaptersRead: (sameMonth ? Number(data.monthlyChaptersRead ?? 0) : 0) + (chapter ? 1 : 0),
             monthlyReadingMinutes: sameMonth ? Number(data.monthlyReadingMinutes ?? 0) : 0,
             updatedAt: firestore_1.FieldValue.serverTimestamp(),
         };
@@ -307,7 +316,7 @@ exports.recordReadingMilestone = (0, https_1.onCall)({ cors: true, maxInstances:
             patch.longestStreak = Math.max(streak, Number(data.longestStreak ?? 0));
             patch.lastActiveDate = today;
         }
-        if (input.type === "chapter-completed") {
+        if (chapter) {
             const pages = Math.max(1, Math.min(120, Math.round(Number(input.pagesRead) || 1)));
             const minutes = Math.max(1, Math.min(90, Math.round(Number(input.readingMinutes) || 1)));
             patch.chaptersRead = Number(data.chaptersRead ?? 0) + 1;
@@ -316,7 +325,7 @@ exports.recordReadingMilestone = (0, https_1.onCall)({ cors: true, maxInstances:
             patch.monthlyReadingMinutes =
                 (sameMonth ? Number(data.monthlyReadingMinutes ?? 0) : 0) + minutes;
         }
-        if (input.type === "book-completed")
+        if (input.type === "book-completed" && !capped)
             patch.booksCompleted = Number(data.booksCompleted ?? 0) + 1;
         transaction.set(profileRef, patch, { merge: true });
         transaction.set(eventRef, {

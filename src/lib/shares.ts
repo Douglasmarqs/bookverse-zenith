@@ -21,6 +21,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -238,4 +239,25 @@ export async function deleteComment(shareId: string, commentId: string): Promise
 export async function deleteShare(shareId: string): Promise<void> {
   const fb = need();
   await deleteDoc(doc(fb.db, "shares", shareId));
+}
+
+/**
+ * Account deletion: removes this reader's comments, leaves the
+ * conversations they joined and deletes the ones they created (the
+ * server then clears those conversations, see functions/src/shares.ts).
+ */
+export async function forgetMeInShares(uid: string): Promise<void> {
+  const fb = getFirebase();
+  if (!fb) return;
+  const mine = await getDocs(
+    query(collection(fb.db, "shares"), where("participants", "array-contains", uid), limit(200)),
+  ).catch(() => null);
+  for (const s of mine?.docs ?? []) {
+    const own = await getDocs(
+      query(collection(fb.db, "shares", s.id, "comments"), where("uid", "==", uid), limit(500)),
+    ).catch(() => null);
+    await Promise.all((own?.docs ?? []).map((d) => deleteDoc(d.ref).catch(() => {})));
+    if (s.data().by === uid) await deleteDoc(s.ref).catch(() => {});
+    else await leaveShare(uid, s.id).catch(() => {});
+  }
 }
