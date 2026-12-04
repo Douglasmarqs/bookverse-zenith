@@ -2890,7 +2890,13 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           data-reader-action="true"
           role="status"
           className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+4rem)] z-30 flex lg:bottom-16 lg:top-auto w-[min(92vw,32rem)] -translate-x-1/2 items-center gap-3 rounded-2xl px-4 py-2.5 text-xs shadow-lg"
-          style={{ background: theme.fg, color: theme.bg, fontFamily: "var(--font-sans)" }}
+          style={{
+            // A card in the reader's own palette (dark pages get a dark card).
+            background: chrome.card,
+            color: chrome.ink,
+            boxShadow: `0 16px 40px -18px rgba(0,0,0,.45), inset 0 0 0 1px ${chrome.line}`,
+            fontFamily: "var(--font-sans)",
+          }}
         >
           <span className="min-w-0 flex-1 leading-snug">
             Lendo como convidado: seu progresso fica salvo neste aparelho.

@@ -654,7 +654,7 @@ export function PdfPageViewer({ uid, book }: { uid: string; book: PdfBook }) {
         )}
         {marking && !error && (
           <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center">
-            <p className="rounded-full bg-foreground/90 px-4 py-2 text-xs font-medium text-white shadow-lg">
+            <p className="rounded-full bg-foreground/90 px-4 py-2 text-xs font-medium text-background shadow-lg">
               Arraste sobre o trecho — o marcador desliga depois
             </p>
           </div>
