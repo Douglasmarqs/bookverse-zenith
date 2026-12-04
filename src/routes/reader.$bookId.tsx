@@ -94,8 +94,10 @@ import {
   removeHighlight,
   updateHighlightColor,
   updateHighlightNote,
-  addBookmark,
+  bookmarkAt,
   removeBookmark,
+  toggleBookmark,
+  uniqueBookmarks,
   type BookAnnotations,
   type Highlight,
   type HighlightColor,
@@ -2454,17 +2456,31 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     }
   }
 
+  const bookmarkBusyRef = useRef(false);
+  const bookmarkTolerance = settings.mode === "paginated" ? 0.5 / Math.max(1, pageCount - 1) : 0.03;
+  /** The bookmark icon marks this page, or unmarks it when already marked. */
   async function handleAddBookmark() {
+    if (bookmarkBusyRef.current) return; // a double tap must not save twice
+    bookmarkBusyRef.current = true;
     try {
-      await addBookmark(uid, book.id, {
-        chapterId: chapter.id,
-        chapterIndex,
-        scrollRatio,
-        label: chapter.title,
-      });
-      toast.success("Página marcada.");
+      const result = await toggleBookmark(
+        uid,
+        book.id,
+        {
+          chapterId: chapter.id,
+          chapterIndex,
+          scrollRatio,
+          label: chapter.title,
+          ...(settings.mode === "paginated" ? { page: chapterPageFrom } : {}),
+        },
+        bookmarkTolerance,
+      );
+      navigator.vibrate?.(result === "added" ? 8 : [4, 40, 4]);
+      toast.success(result === "added" ? "Página marcada." : "Marcador removido.");
     } catch (err) {
       toast.error(describeFirestoreError(err, "Não foi possível salvar o marcador agora."));
+    } finally {
+      bookmarkBusyRef.current = false;
     }
   }
 
@@ -2487,11 +2503,12 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   const readerFontFamily =
     READER_FONTS.find((f) => f.value === (settings.font ?? "serif"))?.family ?? "var(--font-book)";
 
-  const isBookmarkedHere = annotations.bookmarks.some(
-    (b) =>
-      b.chapterIndex === chapterIndex &&
-      Math.abs(b.scrollRatio - scrollRatio) <
-        (settings.mode === "paginated" ? 0.5 / Math.max(1, pageCount - 1) : 0.03),
+  const isBookmarkedHere = annotations.bookmarks.some((b) =>
+    bookmarkAt(b, chapterIndex, scrollRatio, bookmarkTolerance),
+  );
+  const bookmarkList = useMemo(
+    () => uniqueBookmarks(annotations.bookmarks),
+    [annotations.bookmarks],
   );
 
   const wide = pageWidthPx >= 1000 || (typeof window !== "undefined" && window.innerWidth >= 1024);
@@ -2786,7 +2803,13 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               <ALargeSmall className="h-5 w-5" />
             </IconBtn>
           </span>
-          <IconBtn theme={theme} onClick={handleAddBookmark} label="Marcar esta página (M)">
+          <IconBtn
+            theme={theme}
+            onClick={handleAddBookmark}
+            label={
+              isBookmarkedHere ? "Remover marcador desta página (M)" : "Marcar esta página (M)"
+            }
+          >
             <BookmarkIcon
               className="h-5 w-5"
               style={
@@ -4052,7 +4075,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                 ))}
 
               {tocTab === "bookmarks" &&
-                (annotations.bookmarks.length === 0 ? (
+                (bookmarkList.length === 0 ? (
                   <div className="flex-1 p-6 text-center text-sm" style={{ color: theme.muted }}>
                     <BookmarkIcon className="mx-auto h-5 w-5" />
                     <p className="mt-3">
@@ -4061,33 +4084,31 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                   </div>
                 ) : (
                   <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-                    {[...annotations.bookmarks]
-                      .sort((a, b) => a.chapterIndex - b.chapterIndex)
-                      .map((b) => (
-                        <li key={b.id} className="flex items-center gap-2">
-                          <button
-                            onClick={() => jumpToBookmark(b)}
-                            className="flex-1 rounded-xl border px-4 py-3 text-left"
-                            style={{ borderColor: theme.rule }}
-                          >
-                            <span
-                              className="text-[10px] tabular-nums"
-                              style={{ color: theme.muted }}
-                            >
-                              Cap. {b.chapterIndex + 1}
-                            </span>
-                            <span className="ml-3 font-display">{b.label}</span>
-                          </button>
-                          <button
-                            onClick={() => void handleRemoveBookmark(b.id)}
-                            aria-label="Remover marcador"
-                            className="rounded-full p-2 hover:opacity-70"
-                            style={{ color: theme.muted }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </li>
-                      ))}
+                    {bookmarkList.map((b) => (
+                      <li key={b.id} className="flex items-center gap-2">
+                        <button
+                          onClick={() => jumpToBookmark(b)}
+                          className="flex-1 rounded-xl border px-4 py-3 text-left"
+                          style={{ borderColor: theme.rule }}
+                        >
+                          <span className="text-[10px] tabular-nums" style={{ color: theme.muted }}>
+                            Cap. {romanize(b.chapterIndex + 1)}
+                            {b.page
+                              ? ` · pág. ${b.page}`
+                              : ` · ${Math.round(b.scrollRatio * 100)}%`}
+                          </span>
+                          <span className="ml-3 font-display">{humanize(b.label)}</span>
+                        </button>
+                        <button
+                          onClick={() => void handleRemoveBookmark(b.id)}
+                          aria-label="Remover marcador"
+                          className="rounded-full p-2 hover:opacity-70"
+                          style={{ color: theme.muted }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
                   </ul>
                 ))}
               {tocTab === "search" && (
