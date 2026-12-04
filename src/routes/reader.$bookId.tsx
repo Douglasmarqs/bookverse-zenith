@@ -86,7 +86,13 @@ import {
   type ReadingProgress,
 } from "@/lib/reader-store";
 import { resolveTurnStyle, type TurnStyle } from "@/lib/reader-store";
-import { TURN_MS, TurnStage, tween, type TurnStageHandle } from "@/components/reader/page-turn";
+import {
+  PAGE_ZONE,
+  TURN_MS,
+  TurnStage,
+  tween,
+  type TurnStageHandle,
+} from "@/components/reader/page-turn";
 import { TouchSelection } from "@/components/reader/touch-selection";
 import {
   subscribeAnnotations,
@@ -177,6 +183,7 @@ type ReaderSession =
  * from the first page — and creating an account later links that same
  * session, keeping everything. Private EPUB/PDF files still need an account.
  */
+
 function useReaderSession(allowGuest: boolean): ReaderSession {
   const navigate = useNavigate();
   const href = useRouterState({ select: (s) => s.location.href });
@@ -1666,13 +1673,10 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       setActiveHighlightId(null);
     }
     const touch = event.touches[0];
-    // A drag born on the left screen edge is the browser's "back" swipe:
-    // never start a page turn at the same time. (The right edge is where
-    // thumbs start a forward swipe, so it stays live.)
-    if (touch && touch.clientX < 16) {
-      dragRef.current = null;
-      return;
-    }
+    // Both edges start a page turn alike: the browser's own "back" swipe
+    // is already cancelled at the screen edges (see the edge guard), so a
+    // drag from the left edge turns back just as one from the right turns
+    // forward.
     dragRef.current = touch
       ? { x: touch.clientX, y: touch.clientY, t: performance.now(), active: false, dir: 1, p: 0 }
       : null;
@@ -2897,8 +2901,9 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             const box = e.currentTarget.getBoundingClientRect();
             const x = (e.clientX - box.left) / Math.max(1, box.width);
             const lefty = settings.tapZones === "canhoto";
-            const isBack = lefty ? x > 0.72 : x < 0.28;
-            const isNext = lefty ? x < 0.38 : x > 0.62;
+            // Same width on both sides; the middle third shows the controls.
+            const isBack = lefty ? x > 1 - PAGE_ZONE : x < PAGE_ZONE;
+            const isNext = lefty ? x < PAGE_ZONE : x > 1 - PAGE_ZONE;
             if (isBack) {
               if (!(pageIndex === 0 && chapterIndex === 0)) goToPage(pageIndex - 1);
               return;
@@ -3060,7 +3065,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                   onClick={() => goToPage(pageIndex - 1)}
                   disabled={pageIndex === 0 && chapterIndex === 0}
                   aria-label="Página anterior"
-                  className={`pointer-events-none absolute inset-y-0 w-[28%] min-w-10 ${lefty ? "right-0" : "left-0"}`}
+                  className={`pointer-events-none absolute inset-y-0 w-[34%] min-w-10 ${lefty ? "right-0" : "left-0"}`}
                 />
               );
               const next = (
@@ -3071,7 +3076,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                     pageIndex === pageCount - 1 && chapterIndex === book.chapters.length - 1
                   }
                   aria-label="Próxima página"
-                  className={`pointer-events-none absolute inset-y-0 w-[38%] min-w-10 ${lefty ? "left-0" : "right-0"}`}
+                  className={`pointer-events-none absolute inset-y-0 w-[34%] min-w-10 ${lefty ? "left-0" : "right-0"}`}
                 />
               );
               return (
