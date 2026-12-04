@@ -39,6 +39,7 @@ import {
   useInstallPrompt,
   type InstallPlatform,
 } from "@/lib/install";
+import { backdropClose } from "@/lib/backdrop";
 
 /* ── The steps ───────────────────────────────────────────────────────── */
 
@@ -393,7 +394,7 @@ export function InstallSheet() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-[80] bg-black/40"
-            onClick={() => setOpen(false)}
+            {...backdropClose(() => setOpen(false))}
           />
           <motion.div
             role="dialog"

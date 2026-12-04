@@ -2,6 +2,7 @@ import { BookOpen, Contrast, Settings2, SunMedium, Type, X } from "lucide-react"
 import type { ReactNode } from "react";
 
 import type { PdfDisplaySettings } from "@/lib/pdf-display-settings";
+import { backdropClose } from "@/lib/backdrop";
 
 export function PdfDisplaySettingsPanel({
   open,
@@ -23,7 +24,7 @@ export function PdfDisplaySettingsPanel({
       <button
         type="button"
         aria-label="Fechar ajustes"
-        onClick={onClose}
+        {...backdropClose(onClose)}
         className={`fixed inset-0 z-40 bg-black/40 backdrop-blur-sm transition-opacity ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
       />
       <aside

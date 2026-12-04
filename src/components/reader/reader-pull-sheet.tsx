@@ -27,6 +27,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Lumi, LumiFace } from "@/components/brand/lumi";
 import { humanize } from "@/lib/chapter-title";
 import type { ReaderSettings, ReaderTheme, TurnStyle } from "@/lib/reader-store";
+import { backdropClose } from "@/lib/backdrop";
 
 type Chrome = {
   card: string;
@@ -377,11 +378,26 @@ export function ReaderPullSheet({
             data-reader-action="true"
             className="fixed inset-0 z-[55] bg-black/25"
             style={{ opacity: progress }}
-            onClick={() => close()}
+            {...backdropClose(() => close())}
           />
           <motion.div
             ref={sheetRef}
             data-reader-action="true"
+            // The press that opened the sheet (on the handle) must not
+            // "click" whatever rose under the finger: only clicks whose
+            // press started inside the sheet count.
+            onPointerDownCapture={(e) => {
+              e.currentTarget.dataset.pressed = "1";
+            }}
+            onClickCapture={(e) => {
+              const el = e.currentTarget;
+              const pressed = el.dataset.pressed === "1" || e.detail === 0;
+              delete el.dataset.pressed;
+              if (!pressed) {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            }}
             role="dialog"
             aria-label="Lumi e ajustes de leitura"
             style={{

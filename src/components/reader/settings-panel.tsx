@@ -26,6 +26,7 @@ import type {
 } from "@/lib/reader-store";
 import { resolveTurnStyle } from "@/lib/reader-store";
 import { setAmbient } from "@/lib/ambient-sound";
+import { backdropClose } from "@/lib/backdrop";
 
 /** Matches the shape of THEME_STYLES[settings.theme] in reader.$bookId.tsx. */
 export interface ReaderThemeColors {
@@ -279,7 +280,7 @@ export function ReaderSettingsPanel({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-[60]"
-            onClick={onClose}
+            {...backdropClose(onClose)}
             data-reader-action="true"
           />
           <motion.aside

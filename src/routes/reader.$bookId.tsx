@@ -120,6 +120,7 @@ import { humanize } from "@/lib/chapter-title";
 import { ReaderPullSheet, type PullSheetAsk } from "@/components/reader/reader-pull-sheet";
 import { ensureBookInCloud } from "@/lib/cloud-heal";
 import { languageOfBook, rememberBookLanguage } from "@/lib/book-language";
+import { backdropClose } from "@/lib/backdrop";
 
 export const Route = createFileRoute("/reader/$bookId")({
   head: () => ({
@@ -3773,7 +3774,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
-            onClick={() => setShortcutsOpen(false)}
+            {...backdropClose(() => setShortcutsOpen(false))}
           >
             <motion.div
               initial={{ scale: 0.95, y: 10 }}
@@ -3874,7 +3875,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]"
-              onClick={() => setTocOpen(false)}
+              {...backdropClose(() => setTocOpen(false))}
             />
             <motion.aside
               role="dialog"
