@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deletePrivateFiles = exports.recordReadingMilestone = exports.recommendNextBook = exports.askLumi = exports.getGoogleBookMeta = exports.searchGoogleBooks = exports.getPublicDomainBook = exports.searchPublicDomainBooks = void 0;
+exports.deletePrivateFiles = exports.recordReadingMilestone = exports.recommendNextBook = exports.askLumi = exports.sendReadingReminders = exports.getGoogleBookMeta = exports.searchGoogleBooks = exports.getPublicDomainBook = exports.searchPublicDomainBooks = void 0;
 /**
  * askLumi — callable Cloud Function that proxies chat turns to Groq on
  * behalf of the "Lumi" owl reading companion. The API key never reaches
@@ -40,6 +40,8 @@ Object.defineProperty(exports, "getPublicDomainBook", { enumerable: true, get: f
 var google_books_1 = require("./google-books");
 Object.defineProperty(exports, "searchGoogleBooks", { enumerable: true, get: function () { return google_books_1.searchGoogleBooks; } });
 Object.defineProperty(exports, "getGoogleBookMeta", { enumerable: true, get: function () { return google_books_1.getGoogleBookMeta; } });
+var reminders_1 = require("./reminders");
+Object.defineProperty(exports, "sendReadingReminders", { enumerable: true, get: function () { return reminders_1.sendReadingReminders; } });
 const GROQ_API_KEY = (0, params_1.defineSecret)("GROQ_API_KEY");
 // If this exact model gets retired/renamed on Groq's side, check the
 // current list at https://console.groq.com/docs/models and update this

@@ -26,6 +26,7 @@ import { haptic } from "@/components/motion/interactive";
 import { useAuthUser } from "@/hooks/use-auth-user";
 import { markStarted, OFFLINE_UID } from "@/lib/nav";
 import { saveOnboarding, type ReadingMoment } from "@/lib/onboarding";
+import { enablePushReminder } from "@/lib/push";
 import { requestNotificationPermission } from "@/lib/reading-reminder";
 
 export const Route = createFileRoute("/bem-vindo")({
@@ -97,7 +98,18 @@ function Onboarding() {
     setSaving(true);
     const uid = member ? user!.uid : (user?.uid ?? OFFLINE_UID);
     try {
-      if (!skip && reminder) void requestNotificationPermission().catch(() => {});
+      if (!skip && reminder) {
+        // Members get the real push (arrives with the app closed) at the
+        // hour they picked; guests keep the in-app nudge.
+        const hour = Number(TIMES[time]!.label.slice(0, 2));
+        void (
+          member
+            ? enablePushReminder(user!.uid, hour).then((r) =>
+                r === "unsupported" ? requestNotificationPermission() : r,
+              )
+            : requestNotificationPermission()
+        ).catch(() => {});
+      }
       await saveOnboarding(uid, {
         genres: skip ? [] : tastes,
         dailyMinutes: skip ? 15 : pace,

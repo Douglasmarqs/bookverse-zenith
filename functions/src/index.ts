@@ -32,6 +32,7 @@ if (getApps().length === 0) {
 
 export { searchPublicDomainBooks, getPublicDomainBook } from "./public-domain";
 export { searchGoogleBooks, getGoogleBookMeta } from "./google-books";
+export { sendReadingReminders } from "./reminders";
 
 const GROQ_API_KEY = defineSecret("GROQ_API_KEY");
 

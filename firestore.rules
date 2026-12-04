@@ -21,6 +21,8 @@ rules_version = '2';
 //                                  signed in; each reader writes only their
 //                                  own (doc id = uid), no anonymous writes;
 //                                  likes live under a `likes` subcollection
+//   pushReminders/{uid}            daily push reminder: hour, time zone and
+//                                  one FCM token per device — owner-only
 //   publicDomainBooks/{id}         Gutenberg text cache — Admin SDK only
 //                                  (Cloud Functions bypass these rules), so
 //                                  it's intentionally left with no client
@@ -135,6 +137,25 @@ service cloud.firestore {
           && request.auth.token.firebase.sign_in_provider != 'anonymous';
         allow update: if false;
       }
+    }
+
+    // Lembrete diário por push (src/lib/push.ts): só o dono lê e escreve;
+    // a Cloud Function `sendReadingReminders` usa o Admin SDK.
+    match /pushReminders/{uid} {
+      allow read, delete: if owns(uid);
+      allow create, update: if owns(uid)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'enabled', 'hour', 'tz', 'tokens', 'lastSentDay', 'updatedAt'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.enabled is bool
+        && (!('hour' in request.resource.data)
+          || (request.resource.data.hour is int
+            && request.resource.data.hour >= 0 && request.resource.data.hour <= 23))
+        && (!('tz' in request.resource.data)
+          || (request.resource.data.tz is string && request.resource.data.tz.size() <= 64))
+        && (!('tokens' in request.resource.data)
+          || (request.resource.data.tokens is list && request.resource.data.tokens.size() <= 10));
     }
 
     // Explicit default deny for anything else (documentation — this is

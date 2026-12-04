@@ -361,6 +361,8 @@ export async function deleteUserData(uid: string): Promise<void> {
     console.warn("[user-profile] failed to delete reviews", err);
   }
   await deleteCollection(`users/${uid}/reviewIndex`);
+  // The push reminder (tokens of this person's devices).
+  await deleteDoc(doc(fb.db, "pushReminders", uid)).catch(() => {});
   try {
     await deleteDoc(doc(fb.db, "users", uid));
   } catch (err) {

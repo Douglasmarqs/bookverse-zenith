@@ -12,7 +12,7 @@
 // plugins) is fragile. Offline support here is "best effort for pages
 // you've already visited," not full offline-first.
 
-const CACHE_NAME = "bookverse-v2";
+const CACHE_NAME = "bookverse-v3";
 const SHARE_CACHE = "bookverse-share";
 const STATIC_ASSETS = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
@@ -122,16 +122,46 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Reading-reminder notifications are shown via this SW's registration
-// (see src/lib/reading-reminder.ts) so they work even in a background
-// tab. Clicking one focuses an existing tab or opens a new one.
+// Lumi's daily reminder arrives here as a push (Firebase Cloud Messaging,
+// sent by the `sendReadingReminders` Cloud Function), even with the app
+// closed. Messages are data-only: this worker always shows them itself,
+// which iOS requires for every push.
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { data: { body: event.data ? event.data.text() : "" } };
+  }
+  const data = payload.data || {};
+  const note = payload.notification || {};
+  const title = data.title || note.title || "Lumi 🦉";
+  const body = data.body || note.body || "Um capítulo te espera. Que tal 10 minutinhos agora?";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: "bookverse-reading-reminder",
+      renotify: false,
+      data: { url: data.url || "/" },
+    }),
+  );
+});
+
+// Reminder notifications (push, or the in-app nudge in
+// src/lib/reading-reminder.ts): a tap focuses an open BookVerse tab on the
+// right screen, or opens one.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const url = new URL(event.notification.data?.url || "/", self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientsArr) => {
       const existing = clientsArr.find((c) => "focus" in c);
-      if (existing) return existing.focus();
-      return self.clients.openWindow(event.notification.data?.url || "/");
+      if (existing) {
+        return existing.focus().then((c) => (c && c.url !== url && "navigate" in c ? c.navigate(url) : c));
+      }
+      return self.clients.openWindow(url);
     }),
   );
 });

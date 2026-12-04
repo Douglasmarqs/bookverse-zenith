@@ -27,6 +27,7 @@ import type { User } from "firebase/auth";
 
 import { AmbiencePicker } from "@/components/ambience-picker";
 import { LumiMascot } from "@/components/lumi-mascot";
+import { ReminderPanel, useReminderLabel } from "@/components/settings/reminder-panel";
 import { TopBar } from "@/components/shell/top-bar";
 import { UserAvatar } from "@/components/user-avatar";
 import { useRequireAuth } from "@/hooks/use-require-auth";
@@ -34,7 +35,6 @@ import { describeFirestoreError } from "@/lib/async-utils";
 import { getPrimaryProvider, signOut, updateDisplayName } from "@/lib/firebase";
 import { downscaleImageFile } from "@/lib/image-utils";
 import { requestTourReplay } from "@/lib/tour";
-import { notificationPermission, requestNotificationPermission } from "@/lib/reading-reminder";
 import {
   deleteUserData,
   subscribeUserProfile,
@@ -84,25 +84,7 @@ function AjustesPage({ user }: { user: User }) {
   const [bio, setBio] = useState("");
   const [nameSaving, setNameSaving] = useState(false);
   const [photoSaving, setPhotoSaving] = useState(false);
-  const [notifSupport, setNotifSupport] = useState<NotificationPermission | "unsupported">(
-    "default",
-  );
-
-  useEffect(() => {
-    setNotifSupport(notificationPermission());
-  }, []);
-
-  async function handleEnableNotifications() {
-    const result = await requestNotificationPermission();
-    setNotifSupport(result);
-    if (result === "granted") {
-      toast.success("Lembretes ativados — a Lumi vai te dar um toque quando precisar.");
-    } else if (result === "denied") {
-      toast.error(
-        "Notificações bloqueadas. Você pode ativar depois nas configurações do navegador.",
-      );
-    }
-  }
+  const reminderLabel = useReminderLabel(user.uid);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -261,15 +243,6 @@ function AjustesPage({ user }: { user: User }) {
   const displayName = profile?.displayName || user.displayName || "Leitor";
 
   const toggle = (k: Panel) => setOpen((cur) => (cur === k ? null : k));
-  const notifLabel =
-    notifSupport === "granted"
-      ? "Ativados"
-      : notifSupport === "denied"
-        ? "Bloqueados"
-        : notifSupport === "unsupported"
-          ? "Indisponível"
-          : "Desligados";
-
   return (
     <div className="mx-auto max-w-xl px-4 pb-16 lg:max-w-2xl lg:pt-10">
       <TopBar title="Ajustes" fallback="/perfil" />
@@ -455,26 +428,13 @@ function AjustesPage({ user }: { user: User }) {
           tint="#fff1c7"
           label="Lembretes da Lumi"
           hint="Um toque por dia, se você ainda não leu"
-          value={notifLabel}
-          onClick={
-            notifSupport === "default"
-              ? () => void handleEnableNotifications()
-              : () => toggle("lembrete")
-          }
+          value={reminderLabel}
+          onClick={() => toggle("lembrete")}
           open={open === "lembrete"}
-          chevron={notifSupport !== "default"}
+          chevron
         />
         <Expand open={open === "lembrete"}>
-          <div className="flex items-center gap-3 pb-4 pt-1">
-            <LumiMascot size={36} blink={false} />
-            <p className="text-[13px] leading-snug text-muted-foreground">
-              {notifSupport === "granted"
-                ? "Ativados — a Lumi avisa no máximo uma vez por dia, enquanto o app estiver aberto."
-                : notifSupport === "denied"
-                  ? "Bloqueados no navegador. Libere notificações para este site e recarregue a página."
-                  : "Este navegador não aceita notificações."}
-            </p>
-          </div>
+          <ReminderPanel uid={user.uid} />
         </Expand>
         <LinkRow
           to="/downloads"
