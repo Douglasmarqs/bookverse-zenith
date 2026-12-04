@@ -182,7 +182,7 @@ function MemberVoce({ user }: { user: User }) {
           {/* Streak */}
           <motion.section
             {...rise(0.05)}
-            className="relative mx-4 mt-5 overflow-hidden rounded-[30px] bg-[linear-gradient(150deg,#ff6a3d,var(--gold)_55%,#e8400f)] px-5 pb-5 pt-5 text-white shadow-[0_14px_32px_-14px_rgba(255,77,26,.55)]"
+            className="relative mx-4 mt-5 overflow-hidden rounded-[30px] bg-[linear-gradient(150deg,#ff6a3d,var(--gold)_55%,#e8400f)] px-5 pb-5 pt-5 text-white shadow-[0_14px_32px_-14px_rgba(255,77,26,.55)] dark:bg-[linear-gradient(150deg,#8a3416,#6e260f_55%,#4a180a)] dark:shadow-[0_14px_32px_-18px_rgba(255,77,26,.35),inset_0_0_0_1px_rgba(255,120,70,.18)]"
           >
             <Flame
               aria-hidden

@@ -5,7 +5,7 @@ import { BookOpen, Headphones, X } from "lucide-react";
 
 import { FauxCover } from "@/components/faux-cover";
 import { haptic } from "@/components/motion/interactive";
-import { bookPalette, fauxBookFor } from "@/lib/faux-books";
+import { bookPalette, bookSurfaceVars, fauxBookFor } from "@/lib/faux-books";
 import { useLastBook } from "@/lib/nav";
 
 /**
@@ -70,8 +70,8 @@ export function MiniPlayer({ compact = false }: { compact?: boolean }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
             transition={{ type: "spring", stiffness: 380, damping: 34 }}
-            className="relative overflow-hidden rounded-[20px] p-3 shadow-[0_18px_36px_-22px_rgb(0_0_0/0.6)]"
-            style={{ background: pal.bg, color: pal.fg }}
+            className="book-surface relative overflow-hidden rounded-[20px] p-3 shadow-[0_18px_36px_-22px_rgb(0_0_0/0.6)]"
+            style={bookSurfaceVars(pal)}
           >
             <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.1em] opacity-70">
               Lendo agora
@@ -104,7 +104,7 @@ export function MiniPlayer({ compact = false }: { compact?: boolean }) {
               >
                 <span
                   className="block h-full rounded-full"
-                  style={{ width: `${pct}%`, background: pal.accent }}
+                  style={{ width: `${pct}%`, background: "var(--b-hl)" }}
                 />
               </span>
               <span className="text-[11px] font-semibold tabular-nums opacity-80">{pct}%</span>
@@ -114,7 +114,7 @@ export function MiniPlayer({ compact = false }: { compact?: boolean }) {
                 to="/reader/$bookId"
                 params={{ bookId: book.id }}
                 className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-[13px] font-semibold transition hover:opacity-90"
-                style={{ background: pal.fg, color: pal.bg }}
+                style={{ background: "var(--b-ink)", color: "var(--b-surface)" }}
               >
                 <BookOpen className="h-4 w-4" /> Continuar
               </Link>
@@ -166,8 +166,8 @@ export function MiniPlayer({ compact = false }: { compact?: boolean }) {
             if (Math.abs(i.offset.x) > 110 || Math.abs(i.velocity.x) > 700) dismiss();
           }}
           whileTap={{ scale: 0.985 }}
-          className="vt-mini relative flex h-[62px] touch-pan-y items-center gap-2.5 overflow-hidden rounded-[22px] pl-3 pr-2 shadow-[0_18px_36px_-18px_rgb(0_0_0/0.55)]"
-          style={{ background: pal.bg, color: pal.fg }}
+          className="book-surface vt-mini relative flex h-[62px] touch-pan-y items-center gap-2.5 overflow-hidden rounded-[22px] pl-3 pr-2 shadow-[0_18px_36px_-18px_rgb(0_0_0/0.55)]"
+          style={bookSurfaceVars(pal)}
         >
           <Link
             to="/reader/$bookId"
@@ -212,7 +212,7 @@ export function MiniPlayer({ compact = false }: { compact?: boolean }) {
             onClick={() => haptic(6)}
             aria-label="Abrir o livro"
             className="press relative grid h-[42px] w-[42px] shrink-0 place-items-center rounded-full"
-            style={{ background: pal.fg, color: pal.bg }}
+            style={{ background: "var(--b-ink)", color: "var(--b-surface)" }}
           >
             <BookOpen className="h-[19px] w-[19px]" strokeWidth={2.1} />
           </Link>
@@ -226,7 +226,7 @@ export function MiniPlayer({ compact = false }: { compact?: boolean }) {
           </button>
           <i
             className="pointer-events-none absolute bottom-0 left-0 h-[3px]"
-            style={{ width: `${pct}%`, background: pal.accent }}
+            style={{ width: `${pct}%`, background: "var(--b-hl)" }}
           />
         </motion.div>
       )}

@@ -30,7 +30,7 @@ import { openCommandPalette } from "@/lib/command-palette-store";
 import { picksFor, type LumiPick } from "@/lib/editorial";
 import { useSway } from "@/components/motion/use-sway";
 import { openLumiPanel } from "@/lib/lumi-panel-store";
-import { bookPalette } from "@/lib/faux-books";
+import { bookPalette, bookSurfaceVars } from "@/lib/faux-books";
 import { computeGoalProgress, currentYear, subscribeReadingGoal } from "@/lib/goals";
 import { subscribeLibrary, type LibraryEntry } from "@/lib/library";
 import { useDeviceBooks } from "@/lib/device-books";
@@ -764,13 +764,13 @@ function ContinueCard({
         : null;
   return (
     <div
-      className="relative overflow-hidden rounded-[30px] p-[18px] lg:flex lg:h-full lg:gap-7 lg:p-7"
-      style={{ background: pal.bg, color: pal.fg }}
+      className="book-surface relative overflow-hidden rounded-[30px] p-[18px] lg:flex lg:h-full lg:gap-7 lg:p-7"
+      style={bookSurfaceVars(pal)}
     >
       <span
         aria-hidden
         className="absolute -right-10 -top-10 h-[200px] w-[200px] rounded-full opacity-[.14] lg:h-[320px] lg:w-[320px]"
-        style={{ background: pal.accent }}
+        style={{ background: "var(--b-hl)" }}
       />
       <div className="relative flex items-end gap-4 lg:contents">
         <Link
@@ -784,7 +784,7 @@ function ContinueCard({
         <div className="min-w-0 flex-1 pb-0.5 lg:flex lg:flex-col">
           <p
             className="text-[11px] font-semibold tracking-[0.12em] lg:text-xs"
-            style={{ color: pal.accent }}
+            style={{ color: "var(--b-hl)" }}
           >
             CONTINUE LENDO
           </p>
@@ -803,11 +803,11 @@ function ContinueCard({
           <div className="mt-3.5 flex items-center gap-2.5 text-[12.5px] font-semibold">
             <div
               className="h-1 flex-1 overflow-hidden rounded-full"
-              style={{ background: `${pal.fg}2e` }}
+              style={{ background: "color-mix(in srgb, currentColor 18%, transparent)" }}
             >
               <motion.div
                 className="h-full rounded-full"
-                style={{ background: pal.accent }}
+                style={{ background: "var(--b-hl)" }}
                 initial={{ width: 0 }}
                 animate={{ width: `${pct}%` }}
                 transition={{ duration: 1, ease: EASE, delay: 0.3 }}
@@ -851,7 +851,7 @@ function ContinueButtons({
         to="/reader/$bookId"
         params={{ bookId: entry.readerId! }}
         className="press inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-[15px] font-semibold max-[359px]:px-3 max-[359px]:text-[14px] lg:flex-none"
-        style={{ background: pal.fg, color: pal.bg }}
+        style={{ background: "var(--b-ink)", color: "var(--b-surface)" }}
       >
         <BookOpen className="h-[18px] w-[18px]" strokeWidth={2.2} />
         <span className="truncate lg:hidden">

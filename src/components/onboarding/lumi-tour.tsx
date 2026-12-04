@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Lumi, type LumiPose } from "@/components/brand/lumi";
@@ -115,16 +115,57 @@ export function LumiTour({ uid, guest, ready }: { uid: string; guest: boolean; r
     setBox({ x: r.left - pad, y: r.top - pad, w: r.width + pad * 2, h: r.height + pad * 2 });
   }, [step?.target]);
 
+  // Each step: bring its target on screen once (instantly), then measure.
+  // The page is frozen during the tour (below), so there's no per-scroll
+  // re-measuring and nothing to chase while the reader scrolls.
   useLayoutEffect(() => {
     if (!open) return;
+    const el = findTarget(step?.target);
+    if (el) {
+      const r = el.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > window.innerHeight)
+        el.scrollIntoView({ block: "center", behavior: "instant" as ScrollBehavior });
+    }
     measure();
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
-    return () => {
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, true);
+    let raf = 0;
+    const onResize = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measure);
     };
-  }, [open, measure]);
+    window.addEventListener("resize", onResize);
+    window.visualViewport?.addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+      window.visualViewport?.removeEventListener("resize", onResize);
+    };
+  }, [open, measure, step?.target]);
+
+  // Freeze the page under the tour: no scroll (touch, wheel or keys)
+  // behind the dimmed screen. iOS ignores `overflow: hidden` for touch,
+  // hence the non-passive touchmove guard on the overlay.
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const html = document.documentElement;
+    const body = document.body;
+    const gap = window.innerWidth - html.clientWidth;
+    const prev = [html.style.overflow, body.style.overflow, body.style.paddingRight] as const;
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    if (gap > 0) body.style.paddingRight = `${gap}px`;
+    const el = overlayRef.current;
+    const block = (e: Event) => e.preventDefault();
+    el?.addEventListener("touchmove", block, { passive: false });
+    el?.addEventListener("wheel", block, { passive: false });
+    return () => {
+      html.style.overflow = prev[0];
+      body.style.overflow = prev[1];
+      body.style.paddingRight = prev[2];
+      el?.removeEventListener("touchmove", block);
+      el?.removeEventListener("wheel", block);
+    };
+  }, [open]);
 
   const finish = useCallback(
     (status: "done" | "skipped") => {
@@ -166,48 +207,50 @@ export function LumiTour({ uid, guest, ready }: { uid: string; guest: boolean; r
         : { bottom: Math.max(16, vh - box.y + 14) }
       : { top: "50%", translate: "0 -50%" };
 
+  const hole = box ?? { x: vw / 2, y: vh / 2, w: 0, h: 0 };
+  const spring = reduce
+    ? { duration: 0 }
+    : ({ type: "spring", stiffness: 420, damping: 38 } as const);
+
   return createPortal(
     <AnimatePresence>
       {open && step && (
         <motion.div
           key="tour"
+          ref={overlayRef}
           role="dialog"
           aria-modal="true"
           aria-label="Tour da Lumi"
-          className="fixed inset-0 z-[90]"
+          className="fixed inset-0 z-[90] touch-none overscroll-none"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0, transition: { duration: 0.25 } }}
+          exit={{ opacity: 0, transition: { duration: 0.22 } }}
         >
-          {/* Dim everything but the spotlight. */}
-          <svg className="absolute inset-0 h-full w-full" width={vw} height={vh} aria-hidden>
-            <defs>
-              <mask id="tour-hole">
-                <rect width="100%" height="100%" fill="white" />
-                {box && (
-                  <motion.rect
-                    fill="black"
-                    rx={20}
-                    initial={false}
-                    animate={{ x: box.x, y: box.y, width: box.w, height: box.h }}
-                    transition={
-                      reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 34 }
-                    }
-                  />
-                )}
-              </mask>
-            </defs>
-            <rect width="100%" height="100%" fill="rgba(8,8,10,.62)" mask="url(#tour-hole)" />
-          </svg>
+          {/* Dim everything but the spotlight: one element whose huge
+              shadow is the dimming, moved with transforms (GPU) — no
+              full-screen mask to repaint. No target: a zero-size hole in
+              the middle, i.e. the whole screen dimmed. */}
+          <motion.div
+            aria-hidden
+            className="pointer-events-none absolute left-0 top-0 will-change-transform"
+            initial={false}
+            animate={{
+              x: hole.x,
+              y: hole.y,
+              width: hole.w,
+              height: hole.h,
+              borderRadius: box ? 20 : 0,
+            }}
+            transition={spring}
+            style={{ boxShadow: "0 0 0 200vmax rgba(8,8,10,.62)" }}
+          />
           {box && (
             <motion.div
               aria-hidden
-              className="pointer-events-none absolute rounded-[20px]"
-              initial={false}
-              animate={{ left: box.x, top: box.y, width: box.w, height: box.h }}
-              transition={
-                reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 34 }
-              }
+              className="pointer-events-none absolute left-0 top-0 rounded-[20px] will-change-transform"
+              initial={{ opacity: 0, x: box.x, y: box.y, width: box.w, height: box.h }}
+              animate={{ opacity: 1, x: box.x, y: box.y, width: box.w, height: box.h }}
+              transition={spring}
               style={{
                 boxShadow: "0 0 0 2px var(--gold, #FF4D1A), 0 0 24px 4px rgba(255,77,26,.35)",
               }}
@@ -226,19 +269,21 @@ export function LumiTour({ uid, guest, ready }: { uid: string; guest: boolean; r
           {/* Clicks on the dim area do nothing (no accidental exits). */}
           <div className="absolute inset-0" onClick={(e) => e.stopPropagation()} />
 
-          <div
-            className="absolute inset-x-4 mx-auto max-w-[400px] transition-[top,bottom] duration-300"
-            style={cardStyle}
-          >
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={i}
-                initial={reduce ? { opacity: 0 } : { opacity: 0, y: below ? -12 : 12, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={reduce ? { opacity: 0 } : { opacity: 0, y: below ? 8 : -8, scale: 0.98 }}
-                transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                className="relative rounded-[26px] bg-card p-4 pt-3 text-foreground shadow-[0_24px_60px_-20px_rgba(0,0,0,.55)]"
-              >
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={i}
+              className="absolute inset-x-4 mx-auto max-w-[400px]"
+              style={cardStyle}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: below ? -10 : 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={
+                reduce
+                  ? { opacity: 0, transition: { duration: 0.1 } }
+                  : { opacity: 0, scale: 0.98, transition: { duration: 0.12 } }
+              }
+              transition={{ type: "spring", stiffness: 480, damping: 36 }}
+            >
+              <div className="relative rounded-[26px] bg-card p-4 pt-3 text-foreground shadow-[0_24px_60px_-20px_rgba(0,0,0,.55)]">
                 <div className="flex items-start gap-3">
                   <motion.div
                     className="-mt-9 shrink-0"
@@ -322,9 +367,9 @@ export function LumiTour({ uid, guest, ready }: { uid: string; guest: boolean; r
                     {!last && <ArrowRight className="h-4 w-4" />}
                   </button>
                 </div>
-              </motion.div>
-            </AnimatePresence>
-          </div>
+              </div>
+            </motion.div>
+          </AnimatePresence>
         </motion.div>
       )}
     </AnimatePresence>,
