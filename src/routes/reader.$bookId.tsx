@@ -916,6 +916,10 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   const [listenOpen, setListenOpen] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
   const pendingRatioRef = useRef<number | null>(null);
+  /** Bumped when a saved spot arrives, so the pages are measured again and
+   * it is applied even when it's in the chapter already on screen (the
+   * measurement only re-ran on a chapter change, so the page was lost). */
+  const [restoreTick, setRestoreTick] = useState(0);
   const isProgrammaticScroll = useRef(false);
   const suppressPageNavigationUntilRef = useRef(0);
 
@@ -1007,6 +1011,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         );
         setBookCompletionRecorded(Boolean(p.bookCompletionRecorded));
         pendingRatioRef.current = p.scrollRatio;
+        setRestoreTick((t) => t + 1);
         if (s.mode === "scroll") {
           requestAnimationFrame(() => {
             const el = contentRef.current;
@@ -1329,6 +1334,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     settings.margin,
     settings.maxWidth,
     settings.font,
+    restoreTick,
   ]);
 
   // iOS Safari turns a drag from the screen edge into "go back a page in
