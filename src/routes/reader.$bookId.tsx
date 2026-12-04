@@ -76,6 +76,8 @@ import {
 } from "@/lib/pdf-store";
 import {
   loadProgressRemote,
+  loadProgressLocal,
+  peekRemoteProgress,
   loadSettings,
   loadSettingsRemote,
   saveProgress,
@@ -1198,6 +1200,56 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       settings.mode,
     ],
   );
+
+  // Read on another device while this one waited in the background: offer
+  // to pick up from there when the app comes back (never jumps on its own).
+  const herePosRef = useRef({ chapterIndex, scrollRatio });
+  herePosRef.current = { chapterIndex, scrollRatio };
+  const jumpToRef = useRef(jumpTo);
+  jumpToRef.current = jumpTo;
+  useEffect(() => {
+    if (!hydrated) return;
+    let busy = false;
+    let offered = 0;
+    const check = async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      const mine = loadProgressLocal(book.id)?.updatedAt ?? 0;
+      const remote = await peekRemoteProgress(book.id);
+      busy = false;
+      if (!remote || remote.updatedAt <= mine + 1000 || remote.updatedAt === offered) return;
+      let ch = remote.chapterIndex;
+      let ratio = remote.scrollRatio;
+      if (
+        remote.chapterCount &&
+        remote.chapterCount !== book.chapters.length &&
+        typeof remote.overallRatio === "number"
+      ) {
+        const at = bookMap.fromFraction(remote.overallRatio);
+        ch = at.chapter;
+        ratio = at.ratio;
+      }
+      const here = herePosRef.current;
+      if (ch === here.chapterIndex && Math.abs(ratio - here.scrollRatio) < 0.04) return;
+      offered = remote.updatedAt;
+      const pct = Math.round(bookMap.toFraction(ch, ratio) * 100);
+      toast(`Você leu em outro aparelho`, {
+        id: "progress-elsewhere",
+        description: `Parou no capítulo ${romanize(ch + 1)}, ${pct}% do livro.`,
+        duration: 12000,
+        action: { label: "Ir para lá", onClick: () => jumpToRef.current(ch, ratio) },
+      });
+    };
+    const onVisible = () => void check();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("online", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("online", onVisible);
+    };
+  }, [hydrated, book.id, book.chapters.length, bookMap]);
 
   /** Reaching the end records the chapter once and advances immediately.
    * Chapter indices are persisted with progress, making reloads, back/next
