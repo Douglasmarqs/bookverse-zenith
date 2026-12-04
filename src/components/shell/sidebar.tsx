@@ -21,6 +21,7 @@ export function Sidebar() {
       <button
         type="button"
         onClick={openCommandPalette}
+        data-tour="search"
         className="mt-6 flex h-11 items-center gap-2.5 whitespace-nowrap rounded-[14px] bg-secondary px-3 text-sm text-faint transition hover:text-foreground"
       >
         <Search className="h-[17px] w-[17px]" />
@@ -36,6 +37,7 @@ export function Sidebar() {
               to={item.to}
               search={item.to === "/descobrir" ? DISCOVER_SEARCH : undefined}
               data-fly-target={item.to === "/biblioteca" ? "biblioteca" : undefined}
+              data-tour={`nav${item.to}`}
               aria-current={active ? "page" : undefined}
               className={`relative flex h-11 items-center gap-3 rounded-[14px] px-3 text-[15px] font-semibold transition-colors ${
                 active

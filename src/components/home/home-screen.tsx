@@ -23,6 +23,7 @@ import {
 import { BookArt } from "@/components/book-art";
 import { Deferred } from "@/components/motion/deferred";
 import { LangTag } from "@/components/lang-tag";
+import { LumiTour } from "@/components/onboarding/lumi-tour";
 import { Lumi } from "@/components/brand/lumi";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { openCommandPalette } from "@/lib/command-palette-store";
@@ -257,6 +258,7 @@ export function HomeScreen({ user }: { user: User | null }) {
               type="button"
               onClick={openCommandPalette}
               aria-label="Buscar"
+              data-tour="search"
               className="press grid h-[42px] w-[42px] place-items-center rounded-full bg-card shadow-[inset_0_0_0_1px_var(--border)]"
             >
               <Search className="h-[19px] w-[19px]" />
@@ -297,6 +299,8 @@ export function HomeScreen({ user }: { user: User | null }) {
           {subtitle}
         </p>
       </motion.header>
+
+      <LumiTour uid={uid} guest={guest} ready={onboarded !== null} />
 
       {onboarded === false && (
         <motion.div {...rise(0.04)}>

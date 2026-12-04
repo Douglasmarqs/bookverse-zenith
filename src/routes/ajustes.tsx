@@ -17,6 +17,7 @@ import {
   LogOut,
   Mail,
   Save,
+  Sparkles,
   ShieldAlert,
   Target,
   UserRound,
@@ -32,6 +33,7 @@ import { useRequireAuth } from "@/hooks/use-require-auth";
 import { describeFirestoreError } from "@/lib/async-utils";
 import { getPrimaryProvider, signOut, updateDisplayName } from "@/lib/firebase";
 import { downscaleImageFile } from "@/lib/image-utils";
+import { requestTourReplay } from "@/lib/tour";
 import { notificationPermission, requestNotificationPermission } from "@/lib/reading-reminder";
 import {
   deleteUserData,
@@ -492,6 +494,18 @@ function AjustesPage({ user }: { user: User }) {
       </Group>
 
       <Group title="Sobre">
+        <Row
+          icon={Sparkles}
+          tint="#ece6ff"
+          label="Rever o tour da Lumi"
+          hint="As funções principais em meio minuto"
+          open={false}
+          chevron={false}
+          onClick={() => {
+            requestTourReplay();
+            void navigate({ to: "/" });
+          }}
+        />
         <LinkRow to="/sobre" icon={Info} tint="#ecebe6" label="Sobre o BookVerse" />
         <LinkRow to="/privacidade" icon={Lock} tint="#ecebe6" label="Privacidade" />
         <LinkRow to="/termos" icon={FileText} tint="#ecebe6" label="Termos de uso" />
