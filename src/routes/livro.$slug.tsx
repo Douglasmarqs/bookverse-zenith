@@ -20,6 +20,7 @@ import { BookArt } from "@/components/book-art";
 import { BookReviews } from "@/components/book-reviews";
 import { LumiAskBar } from "@/components/lumi-ask-bar";
 import { LangTag } from "@/components/lang-tag";
+import { ShareBookSheet } from "@/components/share-book-sheet";
 import { afterPaint, flyToLibrary, playBookOpen } from "@/lib/book-motion";
 import { formatMinutes } from "@/components/home/home-screen";
 import { describeFirestoreError } from "@/lib/async-utils";
@@ -146,6 +147,7 @@ function BookPage() {
   );
   const [others, setOthers] = useState<CatalogBook[]>([]);
   const [user, setUser] = useState<User | null>(null);
+  const [recommendOpen, setRecommendOpen] = useState(false);
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
   const [tab, setTab] = useState<"sobre" | "fontes" | "avaliacoes">("sobre");
   const [expanded, setExpanded] = useState(false);
@@ -353,7 +355,7 @@ function BookPage() {
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => void share()}
+              onClick={() => (user && !user.isAnonymous ? setRecommendOpen(true) : void share())}
               aria-label="Compartilhar"
               className="press grid h-[42px] w-[42px] place-items-center rounded-full bg-white/[.14]"
             >
@@ -610,6 +612,22 @@ function BookPage() {
           </div>
         )}
       </div>
+      {user && !user.isAnonymous && (
+        <ShareBookSheet
+          open={recommendOpen}
+          onClose={() => setRecommendOpen(false)}
+          user={user}
+          book={{
+            title,
+            author: author || meta?.author || "",
+            cover: realCover,
+            slug,
+            source: copy?.source ?? source ?? null,
+            id: copy?.id ?? id ?? null,
+          }}
+          onPlainShare={() => void share()}
+        />
+      )}
     </div>
   );
 }

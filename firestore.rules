@@ -21,6 +21,10 @@ rules_version = '2';
 //                                  signed in; each reader writes only their
 //                                  own (doc id = uid), no anonymous writes;
 //                                  likes live under a `likes` subcollection
+//   shares/{id}                    indicação de um livro + participantes —
+//                                  só participantes listam; o link é o convite
+//   shares/{id}/comments/{cid}     conversa da indicação — só participantes;
+//                                  cada um apaga os próprios
 //   pushReminders/{uid}            daily push reminder: hour, time zone and
 //                                  one FCM token per device — owner-only
 //   publicDomainBooks/{id}         Gutenberg text cache — Admin SDK only
@@ -156,6 +160,87 @@ service cloud.firestore {
           || (request.resource.data.tz is string && request.resource.data.tz.size() <= 64))
         && (!('tokens' in request.resource.data)
           || (request.resource.data.tokens is list && request.resource.data.tokens.size() <= 10));
+    }
+
+    // Indicações (src/lib/shares.ts): um livro indicado com uma conversa.
+    // O link /indicacao/{id} é o convite (id aleatório): quem o tem e está
+    // logado com conta real pode abrir e entrar. Listar, ler e escrever
+    // comentários: só participantes. Cada um apaga só os próprios.
+    function realUser() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+    function shortText(v, max) {
+      return v is string && v.size() <= max;
+    }
+    function isParticipant(shareId) {
+      return request.auth != null
+        && request.auth.uid in get(/databases/$(database)/documents/shares/$(shareId)).data.participants;
+    }
+
+    match /shares/{shareId} {
+      allow get: if realUser();
+      allow list: if request.auth != null && request.auth.uid in resource.data.participants;
+      allow create: if realUser()
+        && request.resource.data.keys().hasOnly([
+          'by', 'byName', 'book', 'note', 'participants', 'names', 'createdAt', 'lastAt'
+        ])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.participants == [request.auth.uid]
+        && request.resource.data.names.keys().hasOnly([request.auth.uid])
+        && shortText(request.resource.data.names[request.auth.uid], 60)
+        && shortText(request.resource.data.byName, 60)
+        && shortText(request.resource.data.note, 280)
+        && request.resource.data.book is map
+        && request.resource.data.book.keys().hasOnly(['title', 'author', 'cover', 'slug', 'source', 'id'])
+        && shortText(request.resource.data.book.title, 200)
+        && shortText(request.resource.data.book.author, 120)
+        && shortText(request.resource.data.book.slug, 200)
+        && (request.resource.data.book.cover == null || shortText(request.resource.data.book.cover, 500))
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.lastAt == request.time;
+      allow update: if realUser() && (
+        // Entrar pelo link: só acrescenta a si mesmo (e o próprio nome).
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participants', 'names'])
+          && request.resource.data.participants.toSet()
+            == resource.data.participants.toSet().union([request.auth.uid].toSet())
+          && request.resource.data.participants.size() <= 20
+          && request.resource.data.names.diff(resource.data.names).affectedKeys()
+            .hasOnly([request.auth.uid])
+          && shortText(request.resource.data.names[request.auth.uid], 60))
+        // Sair da conversa (quem indicou não sai; pode apagar a indicação).
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participants', 'names'])
+          && request.auth.uid != resource.data.by
+          && request.resource.data.participants.toSet()
+            == resource.data.participants.toSet().difference([request.auth.uid].toSet())
+          && request.resource.data.names.diff(resource.data.names).affectedKeys()
+            .hasOnly([request.auth.uid])
+          && !(request.auth.uid in request.resource.data.names))
+        // Última atividade (ordena a lista).
+        || (request.auth.uid in resource.data.participants
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastAt'])
+          && request.resource.data.lastAt == request.time)
+      );
+      allow delete: if request.auth != null && request.auth.uid == resource.data.by;
+
+      match /comments/{commentId} {
+        allow read: if isParticipant(shareId);
+        allow create: if realUser()
+          && isParticipant(shareId)
+          && request.resource.data.keys().hasOnly([
+            'uid', 'name', 'photo', 'text', 'parentId', 'createdAt'
+          ])
+          && request.resource.data.uid == request.auth.uid
+          && shortText(request.resource.data.name, 60)
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000
+          && (request.resource.data.parentId == null || shortText(request.resource.data.parentId, 40))
+          && (request.resource.data.photo == null || shortText(request.resource.data.photo, 500))
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if request.auth != null && request.auth.uid == resource.data.uid;
+      }
     }
 
     // Explicit default deny for anything else (documentation — this is

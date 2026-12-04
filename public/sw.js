@@ -142,8 +142,10 @@ self.addEventListener("push", (event) => {
       body,
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      tag: "bookverse-reading-reminder",
-      renotify: false,
+      // Comments on an indicação get their own tag, so they don't replace
+      // the daily reminder (and one conversation stays one notification).
+      tag: data.tag || "bookverse-reading-reminder",
+      renotify: !!data.tag,
       data: { url: data.url || "/" },
     }),
   );
