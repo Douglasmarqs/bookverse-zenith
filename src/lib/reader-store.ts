@@ -273,6 +273,25 @@ export async function loadProgressRemote(bookId: string): Promise<ReadingProgres
   }
 }
 
+/** The progress saved in the account right now (another device's, maybe),
+ * without touching this device's copy. */
+export async function peekRemoteProgress(bookId: string): Promise<ReadingProgress | null> {
+  const fb = getFirebase();
+  if (!fb) return null;
+  try {
+    const user = await withFallback(ensureUser(), 5000, null);
+    if (!user) return null;
+    const snap = await withFallback(
+      getDoc(doc(fb.db, "users", user.uid, "progress", bookId)),
+      5000,
+      null,
+    );
+    return snap?.exists() ? (snap.data() as ReadingProgress) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function saveProgress(bookId: string, p: ReadingProgress): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(progressKey(bookId), JSON.stringify(p));

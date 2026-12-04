@@ -20,6 +20,7 @@ import {
   linkWithPopup,
   linkWithCredential,
   updateProfile,
+  connectAuthEmulator,
   type Auth,
   type User,
 } from "firebase/auth";
@@ -28,14 +29,24 @@ import {
   getFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  connectFirestoreEmulator,
   type Firestore,
 } from "firebase/firestore";
-import { getStorage, type FirebaseStorage } from "firebase/storage";
+import { connectStorageEmulator, getStorage, type FirebaseStorage } from "firebase/storage";
 
 declare const __FIREBASE_API_KEY__: string;
 
+/** Local development only: `VITE_FIREBASE_EMULATORS=1 npm run dev` talks
+ * to the Firebase emulators (auth, Firestore, Storage) instead of the real
+ * project, so rules and sync can be tested without touching real data. */
+const USE_EMULATORS = import.meta.env.DEV && import.meta.env.VITE_FIREBASE_EMULATORS === "1";
+
 const firebaseConfig = {
-  apiKey: typeof __FIREBASE_API_KEY__ !== "undefined" ? __FIREBASE_API_KEY__ : "",
+  apiKey: USE_EMULATORS
+    ? "emulator-key"
+    : typeof __FIREBASE_API_KEY__ !== "undefined"
+      ? __FIREBASE_API_KEY__
+      : "",
   authDomain: "bookverse-8147a.firebaseapp.com",
   projectId: "bookverse-8147a",
   storageBucket: "bookverse-8147a.firebasestorage.app",
@@ -110,6 +121,11 @@ export function getFirebase(): {
       _db = getFirestore(_app);
     }
     _storage = getStorage(_app);
+    if (USE_EMULATORS) {
+      connectAuthEmulator(_auth, "http://127.0.0.1:9099", { disableWarnings: true });
+      connectFirestoreEmulator(_db, "127.0.0.1", 8080);
+      connectStorageEmulator(_storage, "127.0.0.1", 9199);
+    }
   }
   return { app: _app!, auth: _auth!, db: _db!, storage: _storage! };
 }

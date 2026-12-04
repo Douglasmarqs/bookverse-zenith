@@ -76,6 +76,8 @@ import {
 } from "@/lib/pdf-store";
 import {
   loadProgressRemote,
+  loadProgressLocal,
+  peekRemoteProgress,
   loadSettings,
   loadSettingsRemote,
   saveProgress,
@@ -86,7 +88,13 @@ import {
   type ReadingProgress,
 } from "@/lib/reader-store";
 import { resolveTurnStyle, type TurnStyle } from "@/lib/reader-store";
-import { TURN_MS, TurnStage, tween, type TurnStageHandle } from "@/components/reader/page-turn";
+import {
+  PAGE_ZONE,
+  TURN_MS,
+  TurnStage,
+  tween,
+  type TurnStageHandle,
+} from "@/components/reader/page-turn";
 import { TouchSelection } from "@/components/reader/touch-selection";
 import {
   subscribeAnnotations,
@@ -94,8 +102,10 @@ import {
   removeHighlight,
   updateHighlightColor,
   updateHighlightNote,
-  addBookmark,
+  bookmarkAt,
   removeBookmark,
+  toggleBookmark,
+  uniqueBookmarks,
   type BookAnnotations,
   type Highlight,
   type HighlightColor,
@@ -113,9 +123,12 @@ import { ReaderPageSkeleton } from "@/components/reader-page-skeleton";
 import { PdfPageViewer } from "@/components/reader/pdf-page-viewer";
 import { usePdfMode } from "@/lib/pdf-mode";
 import { LumiFace } from "@/components/brand/lumi";
+import { ChapterToast, type ChapterToastData } from "@/components/reader/chapter-toast";
+import { humanize } from "@/lib/chapter-title";
 import { ReaderPullSheet, type PullSheetAsk } from "@/components/reader/reader-pull-sheet";
 import { ensureBookInCloud } from "@/lib/cloud-heal";
 import { languageOfBook, rememberBookLanguage } from "@/lib/book-language";
+import { backdropClose } from "@/lib/backdrop";
 
 export const Route = createFileRoute("/reader/$bookId")({
   head: () => ({
@@ -172,6 +185,7 @@ type ReaderSession =
  * from the first page — and creating an account later links that same
  * session, keeping everything. Private EPUB/PDF files still need an account.
  */
+
 function useReaderSession(allowGuest: boolean): ReaderSession {
   const navigate = useNavigate();
   const href = useRouterState({ select: (s) => s.location.href });
@@ -911,6 +925,10 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   const [listenOpen, setListenOpen] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
   const pendingRatioRef = useRef<number | null>(null);
+  /** Bumped when a saved spot arrives, so the pages are measured again and
+   * it is applied even when it's in the chapter already on screen (the
+   * measurement only re-ran on a chapter change, so the page was lost). */
+  const [restoreTick, setRestoreTick] = useState(0);
   const isProgrammaticScroll = useRef(false);
   const suppressPageNavigationUntilRef = useRef(0);
 
@@ -926,7 +944,9 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     controlsTimer.current = setTimeout(() => setControlsVisible(false), 3600);
   }, []);
 
+  const openedAtRef = useRef(0);
   useEffect(() => {
+    openedAtRef.current = Date.now();
     setControlsVisible(false);
     setResumeCard("in");
     const out = setTimeout(() => setResumeCard((c) => (c ? "out" : c)), 3600);
@@ -1000,6 +1020,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         );
         setBookCompletionRecorded(Boolean(p.bookCompletionRecorded));
         pendingRatioRef.current = p.scrollRatio;
+        setRestoreTick((t) => t + 1);
         if (s.mode === "scroll") {
           requestAnimationFrame(() => {
             const el = contentRef.current;
@@ -1180,6 +1201,56 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     ],
   );
 
+  // Read on another device while this one waited in the background: offer
+  // to pick up from there when the app comes back (never jumps on its own).
+  const herePosRef = useRef({ chapterIndex, scrollRatio });
+  herePosRef.current = { chapterIndex, scrollRatio };
+  const jumpToRef = useRef(jumpTo);
+  jumpToRef.current = jumpTo;
+  useEffect(() => {
+    if (!hydrated) return;
+    let busy = false;
+    let offered = 0;
+    const check = async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      const mine = loadProgressLocal(book.id)?.updatedAt ?? 0;
+      const remote = await peekRemoteProgress(book.id);
+      busy = false;
+      if (!remote || remote.updatedAt <= mine + 1000 || remote.updatedAt === offered) return;
+      let ch = remote.chapterIndex;
+      let ratio = remote.scrollRatio;
+      if (
+        remote.chapterCount &&
+        remote.chapterCount !== book.chapters.length &&
+        typeof remote.overallRatio === "number"
+      ) {
+        const at = bookMap.fromFraction(remote.overallRatio);
+        ch = at.chapter;
+        ratio = at.ratio;
+      }
+      const here = herePosRef.current;
+      if (ch === here.chapterIndex && Math.abs(ratio - here.scrollRatio) < 0.04) return;
+      offered = remote.updatedAt;
+      const pct = Math.round(bookMap.toFraction(ch, ratio) * 100);
+      toast(`Você leu em outro aparelho`, {
+        id: "progress-elsewhere",
+        description: `Parou no capítulo ${romanize(ch + 1)}, ${pct}% do livro.`,
+        duration: 12000,
+        action: { label: "Ir para lá", onClick: () => jumpToRef.current(ch, ratio) },
+      });
+    };
+    const onVisible = () => void check();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("online", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("online", onVisible);
+    };
+  }, [hydrated, book.id, book.chapters.length, bookMap]);
+
   /** Reaching the end records the chapter once and advances immediately.
    * Chapter indices are persisted with progress, making reloads, back/next
    * navigation and a second device idempotent instead of XP-generating. */
@@ -1322,6 +1393,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     settings.margin,
     settings.maxWidth,
     settings.font,
+    restoreTick,
   ]);
 
   // iOS Safari turns a drag from the screen edge into "go back a page in
@@ -1653,13 +1725,10 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       setActiveHighlightId(null);
     }
     const touch = event.touches[0];
-    // A drag born on the left screen edge is the browser's "back" swipe:
-    // never start a page turn at the same time. (The right edge is where
-    // thumbs start a forward swipe, so it stays live.)
-    if (touch && touch.clientX < 16) {
-      dragRef.current = null;
-      return;
-    }
+    // Both edges start a page turn alike: the browser's own "back" swipe
+    // is already cancelled at the screen edges (see the edge guard), so a
+    // drag from the left edge turns back just as one from the right turns
+    // forward.
     dragRef.current = touch
       ? { x: touch.clientX, y: touch.clientY, t: performance.now(), active: false, dir: 1, p: 0 }
       : null;
@@ -2043,6 +2112,42 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     ),
   );
 
+  // A new chapter: the controls step aside and a quick note (with Lumi)
+  // says where you've arrived — it floats away on its own.
+  const [chapterToast, setChapterToast] = useState<ChapterToastData | null>(null);
+  const toastChapterRef = useRef<number | null>(null);
+  useEffect(() => {
+    const prev = toastChapterRef.current;
+    toastChapterRef.current = chapterIndex;
+    if (prev === null || prev === chapterIndex) return;
+    // Restoring where you stopped isn't "a new chapter" — the resume card
+    // covers the opening.
+    if (Date.now() - openedAtRef.current < 2000) return;
+    setControlsVisible(false);
+    setResumeCard(null);
+    const words = chapterWords[chapterIndex] ?? 0;
+    const mins = Math.max(1, Math.round(words / WPM));
+    const raw = humanize(book.chapters[chapterIndex]?.title ?? "");
+    const label = `Capítulo ${romanize(chapterIndex + 1)}`;
+    setChapterToast({
+      key: Date.now(),
+      label,
+      title: raw && raw.toLowerCase() !== label.toLowerCase() ? raw : "",
+      minutes: words > 0 ? `${mins} min` : `de ${book.chapters.length}`,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapterIndex]);
+  const closeChapterToast = useCallback(() => setChapterToast(null), []);
+
+  // The controls card tidies itself away when left alone.
+  const [controlsPoke, setControlsPoke] = useState(0);
+  useEffect(() => {
+    if (!controlsVisible || scrubValue !== null) return;
+    if (panelOpen || tocOpen || listenOpen || overviewOpen) return;
+    const t = setTimeout(() => setControlsVisible(false), 5000);
+    return () => clearTimeout(t);
+  }, [controlsVisible, scrubValue, controlsPoke, panelOpen, tocOpen, listenOpen, overviewOpen]);
+
   // Feeds "Lendo agora" and the Início card with where you are.
   useEffect(() => {
     if (!hydrated) return;
@@ -2414,17 +2519,31 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     }
   }
 
+  const bookmarkBusyRef = useRef(false);
+  const bookmarkTolerance = settings.mode === "paginated" ? 0.5 / Math.max(1, pageCount - 1) : 0.03;
+  /** The bookmark icon marks this page, or unmarks it when already marked. */
   async function handleAddBookmark() {
+    if (bookmarkBusyRef.current) return; // a double tap must not save twice
+    bookmarkBusyRef.current = true;
     try {
-      await addBookmark(uid, book.id, {
-        chapterId: chapter.id,
-        chapterIndex,
-        scrollRatio,
-        label: chapter.title,
-      });
-      toast.success("Página marcada.");
+      const result = await toggleBookmark(
+        uid,
+        book.id,
+        {
+          chapterId: chapter.id,
+          chapterIndex,
+          scrollRatio,
+          label: chapter.title,
+          ...(settings.mode === "paginated" ? { page: chapterPageFrom } : {}),
+        },
+        bookmarkTolerance,
+      );
+      navigator.vibrate?.(result === "added" ? 8 : [4, 40, 4]);
+      toast.success(result === "added" ? "Página marcada." : "Marcador removido.");
     } catch (err) {
       toast.error(describeFirestoreError(err, "Não foi possível salvar o marcador agora."));
+    } finally {
+      bookmarkBusyRef.current = false;
     }
   }
 
@@ -2447,11 +2566,12 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   const readerFontFamily =
     READER_FONTS.find((f) => f.value === (settings.font ?? "serif"))?.family ?? "var(--font-book)";
 
-  const isBookmarkedHere = annotations.bookmarks.some(
-    (b) =>
-      b.chapterIndex === chapterIndex &&
-      Math.abs(b.scrollRatio - scrollRatio) <
-        (settings.mode === "paginated" ? 0.5 / Math.max(1, pageCount - 1) : 0.03),
+  const isBookmarkedHere = annotations.bookmarks.some((b) =>
+    bookmarkAt(b, chapterIndex, scrollRatio, bookmarkTolerance),
+  );
+  const bookmarkList = useMemo(
+    () => uniqueBookmarks(annotations.bookmarks),
+    [annotations.bookmarks],
   );
 
   const wide = pageWidthPx >= 1000 || (typeof window !== "undefined" && window.innerWidth >= 1024);
@@ -2746,7 +2866,13 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               <ALargeSmall className="h-5 w-5" />
             </IconBtn>
           </span>
-          <IconBtn theme={theme} onClick={handleAddBookmark} label="Marcar esta página (M)">
+          <IconBtn
+            theme={theme}
+            onClick={handleAddBookmark}
+            label={
+              isBookmarkedHere ? "Remover marcador desta página (M)" : "Marcar esta página (M)"
+            }
+          >
             <BookmarkIcon
               className="h-5 w-5"
               style={
@@ -2764,7 +2890,13 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           data-reader-action="true"
           role="status"
           className="absolute left-1/2 top-[calc(env(safe-area-inset-top)+4rem)] z-30 flex lg:bottom-16 lg:top-auto w-[min(92vw,32rem)] -translate-x-1/2 items-center gap-3 rounded-2xl px-4 py-2.5 text-xs shadow-lg"
-          style={{ background: theme.fg, color: theme.bg, fontFamily: "var(--font-sans)" }}
+          style={{
+            // A card in the reader's own palette (dark pages get a dark card).
+            background: chrome.card,
+            color: chrome.ink,
+            boxShadow: `0 16px 40px -18px rgba(0,0,0,.45), inset 0 0 0 1px ${chrome.line}`,
+            fontFamily: "var(--font-sans)",
+          }}
         >
           <span className="min-w-0 flex-1 leading-snug">
             Lendo como convidado: seu progresso fica salvo neste aparelho.
@@ -2827,8 +2959,9 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             const box = e.currentTarget.getBoundingClientRect();
             const x = (e.clientX - box.left) / Math.max(1, box.width);
             const lefty = settings.tapZones === "canhoto";
-            const isBack = lefty ? x > 0.72 : x < 0.28;
-            const isNext = lefty ? x < 0.38 : x > 0.62;
+            // Same width on both sides; the middle third shows the controls.
+            const isBack = lefty ? x > 1 - PAGE_ZONE : x < PAGE_ZONE;
+            const isNext = lefty ? x < PAGE_ZONE : x > 1 - PAGE_ZONE;
             if (isBack) {
               if (!(pageIndex === 0 && chapterIndex === 0)) goToPage(pageIndex - 1);
               return;
@@ -2990,7 +3123,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                   onClick={() => goToPage(pageIndex - 1)}
                   disabled={pageIndex === 0 && chapterIndex === 0}
                   aria-label="Página anterior"
-                  className={`pointer-events-none absolute inset-y-0 w-[28%] min-w-10 ${lefty ? "right-0" : "left-0"}`}
+                  className={`pointer-events-none absolute inset-y-0 w-[34%] min-w-10 ${lefty ? "right-0" : "left-0"}`}
                 />
               );
               const next = (
@@ -3001,7 +3134,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                     pageIndex === pageCount - 1 && chapterIndex === book.chapters.length - 1
                   }
                   aria-label="Próxima página"
-                  className={`pointer-events-none absolute inset-y-0 w-[38%] min-w-10 ${lefty ? "left-0" : "right-0"}`}
+                  className={`pointer-events-none absolute inset-y-0 w-[34%] min-w-10 ${lefty ? "left-0" : "right-0"}`}
                 />
               );
               return (
@@ -3013,6 +3146,13 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             })()}
           </>
         )}
+
+        <ChapterToast
+          data={chapterToast}
+          onDone={closeChapterToast}
+          chrome={chrome}
+          accent={ACCENT}
+        />
 
         {resumeCard && (
           <ResumeCard
@@ -3509,6 +3649,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       {/* Controls card (mockup 09) */}
       <div
         data-reader-action="true"
+        onPointerDownCapture={() => setControlsPoke((n) => n + 1)}
         className={`absolute inset-x-3 bottom-[max(1.6rem,calc(env(safe-area-inset-bottom)+0.6rem))] z-30 mx-auto max-w-[560px] origin-bottom rounded-[30px] lg:hidden px-[18px] pb-3.5 pt-[18px] transition-[opacity,transform,translate,scale] ${
           controlsVisible
             ? "translate-y-0 scale-100 opacity-100 duration-[520ms] ease-[cubic-bezier(.16,1,.3,1)]"
@@ -3521,6 +3662,39 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           boxShadow: `0 24px 60px -20px rgba(0,0,0,.35), inset 0 0 0 1px ${chrome.line}`,
         }}
       >
+        {/* Grabber: tap it or pull it down to put the card away. */}
+        <button
+          type="button"
+          aria-label="Fechar controles"
+          tabIndex={controlsVisible ? 0 : -1}
+          onClick={() => setControlsVisible(false)}
+          onPointerDown={(e) => {
+            const y0 = e.clientY;
+            const el = e.currentTarget.parentElement;
+            const move = (ev: PointerEvent) => {
+              const dy = Math.max(0, ev.clientY - y0);
+              if (!el) return;
+              el.style.transitionDuration = "0ms";
+              el.style.translate = `0 ${dy * 0.6}px`;
+            };
+            const up = (ev: PointerEvent) => {
+              window.removeEventListener("pointermove", move);
+              window.removeEventListener("pointerup", up);
+              window.removeEventListener("pointercancel", up);
+              if (el) {
+                el.style.transitionDuration = "";
+                el.style.translate = "";
+              }
+              if (ev.clientY - y0 > 28) setControlsVisible(false);
+            };
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", up);
+            window.addEventListener("pointercancel", up);
+          }}
+          className="absolute inset-x-0 top-0 mx-auto flex h-[18px] w-24 touch-none items-start justify-center pt-[7px]"
+        >
+          <span className="h-[4px] w-9 rounded-full" style={{ background: chrome.line }} />
+        </button>
         {(() => {
           const n = book.chapters.length;
           const value = scrubValue ?? Math.round(overallProgress * 1000);
@@ -3669,7 +3843,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
-            onClick={() => setShortcutsOpen(false)}
+            {...backdropClose(() => setShortcutsOpen(false))}
           >
             <motion.div
               initial={{ scale: 0.95, y: 10 }}
@@ -3770,7 +3944,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]"
-              onClick={() => setTocOpen(false)}
+              {...backdropClose(() => setTocOpen(false))}
             />
             <motion.aside
               role="dialog"
@@ -3971,7 +4145,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                 ))}
 
               {tocTab === "bookmarks" &&
-                (annotations.bookmarks.length === 0 ? (
+                (bookmarkList.length === 0 ? (
                   <div className="flex-1 p-6 text-center text-sm" style={{ color: theme.muted }}>
                     <BookmarkIcon className="mx-auto h-5 w-5" />
                     <p className="mt-3">
@@ -3980,33 +4154,31 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                   </div>
                 ) : (
                   <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-                    {[...annotations.bookmarks]
-                      .sort((a, b) => a.chapterIndex - b.chapterIndex)
-                      .map((b) => (
-                        <li key={b.id} className="flex items-center gap-2">
-                          <button
-                            onClick={() => jumpToBookmark(b)}
-                            className="flex-1 rounded-xl border px-4 py-3 text-left"
-                            style={{ borderColor: theme.rule }}
-                          >
-                            <span
-                              className="text-[10px] tabular-nums"
-                              style={{ color: theme.muted }}
-                            >
-                              Cap. {b.chapterIndex + 1}
-                            </span>
-                            <span className="ml-3 font-display">{b.label}</span>
-                          </button>
-                          <button
-                            onClick={() => void handleRemoveBookmark(b.id)}
-                            aria-label="Remover marcador"
-                            className="rounded-full p-2 hover:opacity-70"
-                            style={{ color: theme.muted }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </li>
-                      ))}
+                    {bookmarkList.map((b) => (
+                      <li key={b.id} className="flex items-center gap-2">
+                        <button
+                          onClick={() => jumpToBookmark(b)}
+                          className="flex-1 rounded-xl border px-4 py-3 text-left"
+                          style={{ borderColor: theme.rule }}
+                        >
+                          <span className="text-[10px] tabular-nums" style={{ color: theme.muted }}>
+                            Cap. {romanize(b.chapterIndex + 1)}
+                            {b.page
+                              ? ` · pág. ${b.page}`
+                              : ` · ${Math.round(b.scrollRatio * 100)}%`}
+                          </span>
+                          <span className="ml-3 font-display">{humanize(b.label)}</span>
+                        </button>
+                        <button
+                          onClick={() => void handleRemoveBookmark(b.id)}
+                          aria-label="Remover marcador"
+                          className="rounded-full p-2 hover:opacity-70"
+                          style={{ color: theme.muted }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
                   </ul>
                 ))}
               {tocTab === "search" && (

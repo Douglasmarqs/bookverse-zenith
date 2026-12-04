@@ -124,6 +124,13 @@ function gutenbergId(url: URL): string | null {
   return m ? m[1]! : null;
 }
 
+const SAFE_TYPES = new Set(["application/epub+zip", "application/pdf", "text/plain"]);
+
+function safeType(raw: string): string {
+  const t = raw.split(";")[0]!.trim().toLowerCase();
+  return SAFE_TYPES.has(t) ? t : "application/octet-stream";
+}
+
 export async function importLink(raw: string): Promise<Response> {
   let url: URL;
   try {
@@ -193,7 +200,13 @@ export async function importLink(raw: string): Promise<Response> {
     );
     return new Response(capped, {
       headers: {
-        "Content-Type": type || "application/octet-stream",
+        // Never echo the remote type: an SVG/XML/HTML served from our own
+        // origin would run script with the reader's session. Only plain
+        // book types pass; the rest is opaque bytes, never rendered.
+        "Content-Type": safeType(type),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Disposition": "attachment",
         ...(len ? { "Content-Length": String(len) } : {}),
         "X-File-Name": encodeURIComponent(fileName(r, url)),
         "Cache-Control": "no-store",

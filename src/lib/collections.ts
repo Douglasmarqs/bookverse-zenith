@@ -26,7 +26,7 @@ export const COLLECTIONS: Collection[] = [
     title: "Clássicos brasileiros",
     subtitle: "todos grátis",
     icon: "landmark",
-    bg: "#ffd9c9",
+    bg: "var(--peach)",
     ink: "#9a3b1c",
     books: [
       { title: "Dom Casmurro", author: "Machado de Assis", minutes: 250 },

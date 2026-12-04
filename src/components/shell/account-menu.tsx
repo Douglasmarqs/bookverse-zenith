@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LogOut, Palette, Settings, UserRound } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UserAvatar } from "@/components/user-avatar";
@@ -17,6 +18,8 @@ import { useMemberProfile } from "./use-member-profile";
 export function AccountMenu({ side = "bottom" }: { side?: "bottom" | "right" }) {
   const { user, profile, profileReady } = useMemberProfile();
   const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const touchRef = useRef(false);
   if (!user) return null;
 
   async function handleSignOut() {
@@ -29,9 +32,19 @@ export function AccountMenu({ side = "bottom" }: { side?: "bottom" | "right" }) 
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         aria-label="Sua conta"
+        // Radix opens menus on pointer *down*. With a finger, the lift then
+        // lands on the freshly opened menu and picks an item by itself
+        // ("Meu perfil" opening on its own). Touch opens on a real tap.
+        onPointerDown={(e) => {
+          touchRef.current = e.pointerType !== "mouse";
+          if (touchRef.current) e.preventDefault();
+        }}
+        onClick={() => {
+          if (touchRef.current) setOpen((o) => !o);
+        }}
         className="press rounded-full outline-none ring-2 ring-transparent transition focus-visible:ring-gold/70"
       >
         <UserAvatar profile={profile} user={user} size="md" allowProviderFallback={profileReady} />

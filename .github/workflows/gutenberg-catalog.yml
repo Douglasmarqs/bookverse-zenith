@@ -1,4 +1,4 @@
-# Once a week, refresh the Project Gutenberg catalogue the server searches
+# Twice a week, refresh the Project Gutenberg catalogue the server searches
 # (src/server/data/pg-index.ts). When there are new titles it opens a pull
 # request — nothing reaches main or the live site until someone merges it.
 name: Catálogo do Gutenberg
@@ -6,6 +6,7 @@ name: Catálogo do Gutenberg
 on:
   schedule:
     - cron: "17 6 * * 1" # segundas, 06:17 UTC
+    - cron: "17 6 * * 4" # quintas, caso o Gutenberg esteja fora na segunda
   workflow_dispatch: {}
 
 permissions:
@@ -20,7 +21,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 

@@ -2,6 +2,10 @@
 @source "../src";
 @import "tw-animate-css";
 
+/* `dark:` follows the theme chosen in the app (Ajustes → Aparência), not
+ * only the system setting. */
+@custom-variant dark (&:where([data-theme="escuro"], [data-theme="escuro"] *));
+
 /*
  * BookVerse — "capa viva".
  * A bright, editorial reading app: ink, paper and one vermilion accent, while
@@ -111,6 +115,7 @@
   --sky: #dbe8ff;
   --rose: #fbe0e6;
   --butter: #fff0bf;
+  --peach: #ffd9c9;
   --ambient-1: transparent;
   --ambient-2: transparent;
   --shelf: #e2dfd7;
@@ -144,6 +149,7 @@
   --sky: #172640;
   --rose: #3a1b24;
   --butter: #3a3317;
+  --peach: #3b2119;
   --ambient-1: transparent;
   --ambient-2: transparent;
   --shelf: #2a2a2f;
@@ -2504,4 +2510,13 @@ select,
   to {
     transform: scale(1);
   }
+}
+
+/* A collection's accent ink: as designed on the pastel tiles, lifted
+ * towards white on the dark ones so it stays readable. */
+.collection-ink {
+  color: var(--c-ink);
+}
+html[data-theme="escuro"] .collection-ink {
+  color: color-mix(in oklab, var(--c-ink) 45%, white);
 }

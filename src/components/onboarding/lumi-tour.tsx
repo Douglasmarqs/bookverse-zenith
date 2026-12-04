@@ -1,0 +1,333 @@
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { createPortal } from "react-dom";
+
+import { Lumi, type LumiPose } from "@/components/brand/lumi";
+import { afterIntro } from "@/lib/intro";
+import { markTourSeen, takeTourReplay, tourSeen } from "@/lib/tour";
+
+interface Step {
+  /** `data-tour` of the thing to light up; none = a centred card. */
+  target?: string;
+  pose: LumiPose;
+  title: string;
+  body: string;
+  tips?: string[];
+}
+
+const STEPS: Step[] = [
+  {
+    pose: "hello",
+    title: "Oi! Eu sou a Lumi",
+    body: "Vou te mostrar o BookVerse em meio minuto. Dá para pular quando quiser.",
+  },
+  {
+    target: "nav/descobrir",
+    pose: "explaining",
+    title: "Explorar",
+    body: "Clássicos em domínio público, gratuitos e legais, em português e em outros idiomas. Toque em um e comece a ler.",
+  },
+  {
+    target: "search",
+    pose: "thinking",
+    title: "Busca",
+    body: "Procure por título, autor ou assunto. Se não souber o que ler, eu ajudo a escolher.",
+  },
+  {
+    target: "nav/biblioteca",
+    pose: "reading",
+    title: "Sua Biblioteca",
+    body: "Seus livros numa estante. Importe EPUB, PDF, TXT, MOBI e outros: ficam na sua conta e abrem em qualquer aparelho.",
+  },
+  {
+    target: "nav/perfil",
+    pose: "celebrating",
+    title: "Você",
+    body: "Metas, diário de leitura, desafios e ranking. Seu ritmo, suas conquistas.",
+  },
+  {
+    pose: "listening",
+    title: "Na hora de ler",
+    body: "Alguns gestos que valem ouro:",
+    tips: [
+      "Toque nas bordas (ou deslize) para virar a página",
+      "Segure uma palavra para marcar, anotar ou me perguntar",
+      "Puxe a barrinha de baixo: ajustes e eu, sempre à mão",
+      "Ouvir: o livro lido em voz alta",
+    ],
+  },
+];
+
+type Box = { x: number; y: number; w: number; h: number };
+
+/** The visible element for a step (dock on phones, sidebar on desktop). */
+function findTarget(id?: string): HTMLElement | null {
+  if (!id) return null;
+  const all = document.querySelectorAll<HTMLElement>(`[data-tour="${id}"]`);
+  for (const el of all) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden") return el;
+  }
+  return null;
+}
+
+/**
+ * Lumi's first-run tour: a short, skippable walk through the app that
+ * lights up each place it talks about. Shown once per account (saved in
+ * Firestore), and again from Ajustes → "Rever o tour".
+ */
+export function LumiTour({ uid, guest, ready }: { uid: string; guest: boolean; ready: boolean }) {
+  const reduce = useReducedMotion();
+  const [open, setOpen] = useState(false);
+  const [i, setI] = useState(0);
+  const [box, setBox] = useState<Box | null>(null);
+  const [vw, setVw] = useState(0);
+  const [vh, setVh] = useState(0);
+
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    let stop = () => {};
+    const replay = takeTourReplay();
+    void (replay ? Promise.resolve(false) : tourSeen(uid, guest)).then((seen) => {
+      if (!alive || seen) return;
+      stop = afterIntro(() => {
+        // Let the home screen settle first.
+        const t = setTimeout(() => alive && setOpen(true), 900);
+        stop = () => clearTimeout(t);
+      });
+    });
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [uid, guest, ready]);
+
+  const step = STEPS[i];
+  const measure = useCallback(() => {
+    setVw(window.innerWidth);
+    setVh(window.innerHeight);
+    const el = findTarget(step?.target);
+    if (!el) return setBox(null);
+    const r = el.getBoundingClientRect();
+    const pad = 8;
+    setBox({ x: r.left - pad, y: r.top - pad, w: r.width + pad * 2, h: r.height + pad * 2 });
+  }, [step?.target]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, [open, measure]);
+
+  const finish = useCallback(
+    (status: "done" | "skipped") => {
+      setOpen(false);
+      void markTourSeen(uid, guest, status);
+    },
+    [uid, guest],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") finish("skipped");
+      if (e.key === "ArrowRight") setI((n) => Math.min(STEPS.length - 1, n + 1));
+      if (e.key === "ArrowLeft") setI((n) => Math.max(0, n - 1));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, finish]);
+
+  if (typeof document === "undefined") return null;
+  const last = i === STEPS.length - 1;
+
+  // Card goes on the side of the screen away from the lit-up target.
+  const below = box ? box.y + box.h / 2 < vh / 2 : false;
+  // Desktop sidebar: the card sits right beside the lit-up item.
+  const beside = !!box && vw >= 1024 && box.x + box.w < vw * 0.3;
+  const cardStyle: React.CSSProperties = beside
+    ? {
+        left: box.x + box.w + 18,
+        right: "auto",
+        width: 380,
+        margin: 0,
+        top: Math.max(16, Math.min(vh - 320, box.y - 24)),
+      }
+    : box
+      ? below
+        ? { top: Math.min(vh - 300, box.y + box.h + 14) }
+        : { bottom: Math.max(16, vh - box.y + 14) }
+      : { top: "50%", translate: "0 -50%" };
+
+  return createPortal(
+    <AnimatePresence>
+      {open && step && (
+        <motion.div
+          key="tour"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tour da Lumi"
+          className="fixed inset-0 z-[90]"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: 0.25 } }}
+        >
+          {/* Dim everything but the spotlight. */}
+          <svg className="absolute inset-0 h-full w-full" width={vw} height={vh} aria-hidden>
+            <defs>
+              <mask id="tour-hole">
+                <rect width="100%" height="100%" fill="white" />
+                {box && (
+                  <motion.rect
+                    fill="black"
+                    rx={20}
+                    initial={false}
+                    animate={{ x: box.x, y: box.y, width: box.w, height: box.h }}
+                    transition={
+                      reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 34 }
+                    }
+                  />
+                )}
+              </mask>
+            </defs>
+            <rect width="100%" height="100%" fill="rgba(8,8,10,.62)" mask="url(#tour-hole)" />
+          </svg>
+          {box && (
+            <motion.div
+              aria-hidden
+              className="pointer-events-none absolute rounded-[20px]"
+              initial={false}
+              animate={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+              transition={
+                reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 34 }
+              }
+              style={{
+                boxShadow: "0 0 0 2px var(--gold, #FF4D1A), 0 0 24px 4px rgba(255,77,26,.35)",
+              }}
+            >
+              {!reduce && (
+                <motion.span
+                  className="absolute inset-0 rounded-[20px]"
+                  style={{ boxShadow: "0 0 0 2px rgba(255,77,26,.6)" }}
+                  animate={{ scale: [1, 1.12], opacity: [0.8, 0] }}
+                  transition={{ duration: 1.4, repeat: Infinity, ease: "easeOut" }}
+                />
+              )}
+            </motion.div>
+          )}
+
+          {/* Clicks on the dim area do nothing (no accidental exits). */}
+          <div className="absolute inset-0" onClick={(e) => e.stopPropagation()} />
+
+          <div
+            className="absolute inset-x-4 mx-auto max-w-[400px] transition-[top,bottom] duration-300"
+            style={cardStyle}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={i}
+                initial={reduce ? { opacity: 0 } : { opacity: 0, y: below ? -12 : 12, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={reduce ? { opacity: 0 } : { opacity: 0, y: below ? 8 : -8, scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                className="relative rounded-[26px] bg-card p-4 pt-3 text-foreground shadow-[0_24px_60px_-20px_rgba(0,0,0,.55)]"
+              >
+                <div className="flex items-start gap-3">
+                  <motion.div
+                    className="-mt-9 shrink-0"
+                    initial={reduce ? false : { scale: 0.6, rotate: -12, y: 10 }}
+                    animate={{ scale: 1, rotate: 0, y: 0 }}
+                    transition={{ type: "spring", stiffness: 360, damping: 14, delay: 0.05 }}
+                  >
+                    <Lumi pose={step.pose} size={72} shadow={false} />
+                  </motion.div>
+                  <div className="min-w-0 flex-1 pt-1.5">
+                    <p className="font-display text-[19px] leading-tight">{step.title}</p>
+                    <p className="mt-1 text-[14px] leading-snug text-muted-foreground">
+                      {step.body}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => finish("skipped")}
+                    aria-label="Pular tour"
+                    className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-secondary"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                {step.tips && (
+                  <ul className="mt-3 space-y-1.5">
+                    {step.tips.map((t, k) => (
+                      <motion.li
+                        key={t}
+                        initial={reduce ? false : { opacity: 0, x: 8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.12 + k * 0.07 }}
+                        className="flex gap-2 rounded-[14px] bg-secondary px-3 py-2 text-[13.5px] leading-snug"
+                      >
+                        <span className="text-gold">•</span>
+                        {t}
+                      </motion.li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-4 flex items-center gap-2">
+                  <div
+                    className="flex flex-1 gap-1.5"
+                    aria-label={`Passo ${i + 1} de ${STEPS.length}`}
+                  >
+                    {STEPS.map((_, k) => (
+                      <span
+                        key={k}
+                        className="h-1.5 rounded-full transition-all duration-300"
+                        style={{
+                          width: k === i ? 18 : 6,
+                          background: k <= i ? "var(--gold, #FF4D1A)" : "var(--border)",
+                        }}
+                      />
+                    ))}
+                  </div>
+                  {i > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setI(i - 1)}
+                      aria-label="Voltar"
+                      className="press grid h-10 w-10 place-items-center rounded-full bg-secondary"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => finish("skipped")}
+                      className="press h-10 rounded-full px-3 text-[13.5px] font-semibold text-muted-foreground"
+                    >
+                      Pular
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => (last ? finish("done") : setI(i + 1))}
+                    className="press flex h-10 items-center gap-1.5 rounded-full bg-foreground px-4 text-[14px] font-semibold text-background"
+                  >
+                    {last ? "Começar a ler" : i === 0 ? "Vamos lá" : "Próximo"}
+                    {!last && <ArrowRight className="h-4 w-4" />}
+                  </button>
+                </div>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}

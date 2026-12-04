@@ -347,6 +347,9 @@ export function tween(
   return () => cancelAnimationFrame(raf);
 }
 
+/** Share of the page width that turns back (left) or forward (right). */
+export const PAGE_ZONE = 0.34;
+
 export const TURN_MS: Record<Exclude<TurnStyle, "instantaneo">, number> = {
   folha: 620,
   deslizar: 380,

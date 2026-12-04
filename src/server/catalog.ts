@@ -19,6 +19,7 @@ import {
   type CatalogBook,
   type CatalogSource,
 } from "@/lib/catalog-shared";
+import { normalizeLang } from "@/lib/book-language";
 
 export type { CatalogBook, CatalogSource };
 
@@ -57,6 +58,10 @@ async function fetchText(url: string, ms = DEADLINE_MS): Promise<string | null> 
 }
 
 const LANG: Record<string, string> = {
+  "pt-br": "pt",
+  "pt-pt": "pt",
+  brazilian: "pt",
+  "portuguese (brazil)": "pt",
   por: "pt",
   portuguese: "pt",
   eng: "en",
@@ -70,7 +75,7 @@ const LANG: Record<string, string> = {
 const lang2 = (v?: string | string[] | null) => {
   const raw = (Array.isArray(v) ? v[0] : v)?.toLowerCase().trim();
   if (!raw) return null;
-  return LANG[raw] ?? raw.slice(0, 2);
+  return LANG[raw] ?? normalizeLang(raw) ?? raw.slice(0, 2);
 };
 
 export const decode = (s: string) =>
@@ -423,6 +428,7 @@ async function proxyOne(
     return new Response(r.body, {
       headers: {
         "Content-Type": "application/epub+zip",
+        "X-Content-Type-Options": "nosniff",
         ...(len ? { "Content-Length": String(len) } : {}),
         "Cache-Control": "public, max-age=86400, s-maxage=604800",
       },

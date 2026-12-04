@@ -32,6 +32,8 @@ export interface Bookmark {
   chapterIndex: number;
   scrollRatio: number;
   label: string;
+  /** Page within the chapter when it was marked (paged mode). */
+  page?: number;
   createdAt: number;
 }
 
@@ -225,6 +227,59 @@ export async function addBookmark(
   return bookmark;
 }
 
+/** Is this bookmark on the given spot? `tolerance` is in chapter ratio
+ * (half a page in paged mode). */
+export function bookmarkAt(
+  b: Pick<Bookmark, "chapterIndex" | "scrollRatio">,
+  chapterIndex: number,
+  scrollRatio: number,
+  tolerance: number,
+) {
+  return b.chapterIndex === chapterIndex && Math.abs(b.scrollRatio - scrollRatio) < tolerance;
+}
+
+/** One entry per spot: older double taps saved the same page many times. */
+export function uniqueBookmarks(list: Bookmark[]): Bookmark[] {
+  const seen = new Set<string>();
+  return [...list]
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .filter((b) => {
+      const k = `${b.chapterIndex}:${b.page ?? Math.round(b.scrollRatio * 200)}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .sort((a, b) => a.chapterIndex - b.chapterIndex || a.scrollRatio - b.scrollRatio);
+}
+
+/**
+ * Tapping the bookmark icon: marks the page — or, when it is already marked,
+ * unmarks it (every copy of it, so old duplicates go too).
+ */
+export async function toggleBookmark(
+  uid: string,
+  bookId: string,
+  entry: Omit<Bookmark, "id" | "createdAt">,
+  tolerance: number,
+): Promise<"added" | "removed"> {
+  const r = ref(uid, bookId);
+  if (!r) throw new Error("O login não está disponível neste ambiente agora.");
+  const current = await readCurrent(uid, bookId);
+  const here = (b: Bookmark) => bookmarkAt(b, entry.chapterIndex, entry.scrollRatio, tolerance);
+  const exists = current.bookmarks.some(here);
+  const bookmarks = exists
+    ? current.bookmarks.filter((b) => !here(b))
+    : [...uniqueBookmarks(current.bookmarks), { ...entry, id: newId(), createdAt: Date.now() }];
+  await withDeadline(
+    setDoc(r, { bookmarks }, { merge: true }),
+    WRITE_TIMEOUT_MS,
+    exists
+      ? "Não foi possível remover o marcador agora. Tente novamente."
+      : "Não foi possível salvar o marcador agora. Tente novamente.",
+  );
+  return exists ? "removed" : "added";
+}
+
 export async function removeBookmark(
   uid: string,
   bookId: string,
@@ -233,7 +288,12 @@ export async function removeBookmark(
   const r = ref(uid, bookId);
   if (!r) throw new Error("O login não está disponível neste ambiente agora.");
   const current = await readCurrent(uid, bookId);
-  const bookmarks = current.bookmarks.filter((b) => b.id !== bookmarkId);
+  const target = current.bookmarks.find((b) => b.id === bookmarkId);
+  const key = (b: Bookmark) => `${b.chapterIndex}:${b.page ?? Math.round(b.scrollRatio * 200)}`;
+  // Copies of the same spot (from old double taps) go with it.
+  const bookmarks = current.bookmarks.filter(
+    (b) => b.id !== bookmarkId && !(target && key(b) === key(target)),
+  );
   await withDeadline(
     setDoc(r, { bookmarks }, { merge: true }),
     WRITE_TIMEOUT_MS,

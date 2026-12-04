@@ -22,6 +22,7 @@ import { Route as DesafiosRouteImport } from './routes/desafios'
 import { Route as DescobrirRouteImport } from './routes/descobrir'
 import { Route as DiarioRouteImport } from './routes/diario'
 import { Route as DownloadsRouteImport } from './routes/downloads'
+import { Route as IndicacoesRouteImport } from './routes/indicacoes'
 import { Route as MetasRouteImport } from './routes/metas'
 import { Route as PerfilRouteImport } from './routes/perfil'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
@@ -30,6 +31,7 @@ import { Route as SobreRouteImport } from './routes/sobre'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as ApiLumiRouteImport } from './routes/api/lumi'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
+import { Route as IndicacaoIdRouteImport } from './routes/indicacao.$id'
 import { Route as LivroSlugRouteImport } from './routes/livro.$slug'
 import { Route as ReaderBookIdRouteImport } from './routes/reader.$bookId'
 import { Route as ApiCatalogDownloadRouteImport } from './routes/api/catalog.download'
@@ -101,6 +103,11 @@ const DownloadsRoute = DownloadsRouteImport.update({
   path: '/downloads',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IndicacoesRoute = IndicacoesRouteImport.update({
+  id: '/indicacoes',
+  path: '/indicacoes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MetasRoute = MetasRouteImport.update({
   id: '/metas',
   path: '/metas',
@@ -139,6 +146,11 @@ const ApiLumiRoute = ApiLumiRouteImport.update({
 const ApiTtsRoute = ApiTtsRouteImport.update({
   id: '/api/tts',
   path: '/api/tts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IndicacaoIdRoute = IndicacaoIdRouteImport.update({
+  id: '/indicacao/$id',
+  path: '/indicacao/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LivroSlugRoute = LivroSlugRouteImport.update({
@@ -181,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/descobrir': typeof DescobrirRoute
   '/diario': typeof DiarioRoute
   '/downloads': typeof DownloadsRoute
+  '/indicacoes': typeof IndicacoesRoute
   '/metas': typeof MetasRoute
   '/perfil': typeof PerfilRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -189,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/termos': typeof TermosRoute
   '/api/lumi': typeof ApiLumiRoute
   '/api/tts': typeof ApiTtsRoute
+  '/indicacao/$id': typeof IndicacaoIdRoute
   '/livro/$slug': typeof LivroSlugRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
   '/api/catalog/download': typeof ApiCatalogDownloadRoute
@@ -209,6 +223,7 @@ export interface FileRoutesByTo {
   '/descobrir': typeof DescobrirRoute
   '/diario': typeof DiarioRoute
   '/downloads': typeof DownloadsRoute
+  '/indicacoes': typeof IndicacoesRoute
   '/metas': typeof MetasRoute
   '/perfil': typeof PerfilRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -217,6 +232,7 @@ export interface FileRoutesByTo {
   '/termos': typeof TermosRoute
   '/api/lumi': typeof ApiLumiRoute
   '/api/tts': typeof ApiTtsRoute
+  '/indicacao/$id': typeof IndicacaoIdRoute
   '/livro/$slug': typeof LivroSlugRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
   '/api/catalog/download': typeof ApiCatalogDownloadRoute
@@ -238,6 +254,7 @@ export interface FileRoutesById {
   '/descobrir': typeof DescobrirRoute
   '/diario': typeof DiarioRoute
   '/downloads': typeof DownloadsRoute
+  '/indicacoes': typeof IndicacoesRoute
   '/metas': typeof MetasRoute
   '/perfil': typeof PerfilRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -246,6 +263,7 @@ export interface FileRoutesById {
   '/termos': typeof TermosRoute
   '/api/lumi': typeof ApiLumiRoute
   '/api/tts': typeof ApiTtsRoute
+  '/indicacao/$id': typeof IndicacaoIdRoute
   '/livro/$slug': typeof LivroSlugRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
   '/api/catalog/download': typeof ApiCatalogDownloadRoute
@@ -268,6 +286,7 @@ export interface FileRouteTypes {
     | '/descobrir'
     | '/diario'
     | '/downloads'
+    | '/indicacoes'
     | '/metas'
     | '/perfil'
     | '/privacidade'
@@ -276,6 +295,7 @@ export interface FileRouteTypes {
     | '/termos'
     | '/api/lumi'
     | '/api/tts'
+    | '/indicacao/$id'
     | '/livro/$slug'
     | '/reader/$bookId'
     | '/api/catalog/download'
@@ -296,6 +316,7 @@ export interface FileRouteTypes {
     | '/descobrir'
     | '/diario'
     | '/downloads'
+    | '/indicacoes'
     | '/metas'
     | '/perfil'
     | '/privacidade'
@@ -304,6 +325,7 @@ export interface FileRouteTypes {
     | '/termos'
     | '/api/lumi'
     | '/api/tts'
+    | '/indicacao/$id'
     | '/livro/$slug'
     | '/reader/$bookId'
     | '/api/catalog/download'
@@ -324,6 +346,7 @@ export interface FileRouteTypes {
     | '/descobrir'
     | '/diario'
     | '/downloads'
+    | '/indicacoes'
     | '/metas'
     | '/perfil'
     | '/privacidade'
@@ -332,6 +355,7 @@ export interface FileRouteTypes {
     | '/termos'
     | '/api/lumi'
     | '/api/tts'
+    | '/indicacao/$id'
     | '/livro/$slug'
     | '/reader/$bookId'
     | '/api/catalog/download'
@@ -353,6 +377,7 @@ export interface RootRouteChildren {
   DescobrirRoute: typeof DescobrirRoute
   DiarioRoute: typeof DiarioRoute
   DownloadsRoute: typeof DownloadsRoute
+  IndicacoesRoute: typeof IndicacoesRoute
   MetasRoute: typeof MetasRoute
   PerfilRoute: typeof PerfilRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
@@ -361,6 +386,7 @@ export interface RootRouteChildren {
   TermosRoute: typeof TermosRoute
   ApiLumiRoute: typeof ApiLumiRoute
   ApiTtsRoute: typeof ApiTtsRoute
+  IndicacaoIdRoute: typeof IndicacaoIdRoute
   LivroSlugRoute: typeof LivroSlugRoute
   ReaderBookIdRoute: typeof ReaderBookIdRoute
   ApiCatalogDownloadRoute: typeof ApiCatalogDownloadRoute
@@ -461,6 +487,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DownloadsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/indicacoes': {
+      id: '/indicacoes'
+      path: '/indicacoes'
+      fullPath: '/indicacoes'
+      preLoaderRoute: typeof IndicacoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/metas': {
       id: '/metas'
       path: '/metas'
@@ -517,6 +550,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTtsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/indicacao/$id': {
+      id: '/indicacao/$id'
+      path: '/indicacao/$id'
+      fullPath: '/indicacao/$id'
+      preLoaderRoute: typeof IndicacaoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/livro/$slug': {
       id: '/livro/$slug'
       path: '/livro/$slug'
@@ -569,6 +609,7 @@ const rootRouteChildren: RootRouteChildren = {
   DescobrirRoute: DescobrirRoute,
   DiarioRoute: DiarioRoute,
   DownloadsRoute: DownloadsRoute,
+  IndicacoesRoute: IndicacoesRoute,
   MetasRoute: MetasRoute,
   PerfilRoute: PerfilRoute,
   PrivacidadeRoute: PrivacidadeRoute,
@@ -577,6 +618,7 @@ const rootRouteChildren: RootRouteChildren = {
   TermosRoute: TermosRoute,
   ApiLumiRoute: ApiLumiRoute,
   ApiTtsRoute: ApiTtsRoute,
+  IndicacaoIdRoute: IndicacaoIdRoute,
   LivroSlugRoute: LivroSlugRoute,
   ReaderBookIdRoute: ReaderBookIdRoute,
   ApiCatalogDownloadRoute: ApiCatalogDownloadRoute,

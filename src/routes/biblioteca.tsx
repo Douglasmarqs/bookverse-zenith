@@ -61,6 +61,7 @@ import {
   type ReadingProgress,
 } from "@/lib/reader-store";
 import { afterPaint, coverIn, playBookOpen } from "@/lib/book-motion";
+import { backdropClose } from "@/lib/backdrop";
 
 export const Route = createFileRoute("/biblioteca")({
   head: () => ({
@@ -503,7 +504,7 @@ function BibliotecaPage() {
                         type="button"
                         aria-label="Fechar"
                         className="fixed inset-0 z-30 cursor-default"
-                        onClick={() => setSortOpen(false)}
+                        {...backdropClose(() => setSortOpen(false))}
                       />
                       <motion.ul
                         initial={{ opacity: 0, y: -6, scale: 0.98 }}

@@ -40,6 +40,7 @@ export function Dock({ showMini = true }: { showMini?: boolean }) {
                 to={item.to}
                 search={item.to === "/descobrir" ? DISCOVER_SEARCH : undefined}
                 data-fly-target={item.to === "/biblioteca" ? "biblioteca" : undefined}
+                data-tour={`nav${item.to}`}
                 onClick={() => {
                   haptic(5);
                   setTapped(item.to);

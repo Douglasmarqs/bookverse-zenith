@@ -6,8 +6,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       className="toaster group z-[250]"
-      mobileOffset={{ bottom: "calc(var(--safe-bottom, 0px) + 5rem)" }}
-      offset={{ bottom: "5rem" }}
+      // Below the top bars, so a toast never sits on top of a button that
+      // was just tapped (e.g. tapping the bookmark again to undo it).
+      mobileOffset={{
+        top: "calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 4.6rem)",
+        bottom: "calc(var(--safe-bottom, 0px) + 5rem)",
+      }}
+      offset={{ top: "4.75rem", bottom: "5rem" }}
       toastOptions={{
         classNames: {
           toast:

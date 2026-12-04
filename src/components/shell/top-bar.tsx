@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
 
-type Fallback = "/" | "/perfil" | "/descobrir" | "/biblioteca" | "/ajustes";
+type Fallback = "/" | "/perfil" | "/descobrir" | "/biblioteca" | "/ajustes" | "/indicacoes";
 
 /**
  * Visible "back" for every secondary screen — swipe-back alone isn't

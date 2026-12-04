@@ -19,7 +19,11 @@ const FEEDS = [
   ...(process.env.PG_CATALOG_FEED ? [process.env.PG_CATALOG_FEED] : []),
   "https://gutenberg.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz",
   "https://aleph.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz",
+  "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz",
 ];
+/** Each source gets a few tries: Gutenberg's servers go down for maintenance. */
+const TRIES = 3;
+const TIMEOUT_MS = 3 * 60_000;
 const OUT = join(
   dirname(fileURLToPath(import.meta.url)),
   "..",
@@ -30,18 +34,26 @@ const OUT = join(
 );
 
 async function download() {
-  for (const url of FEEDS) {
-    try {
-      const r = await fetch(url, { headers: { "User-Agent": "BookVerse catalogue updater" } });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const buf = Buffer.from(await r.arrayBuffer());
-      console.log(`downloaded ${(buf.length / 1048576).toFixed(1)} MB from ${url}`);
-      return buf;
-    } catch (err) {
-      console.warn(`skipping ${url}: ${err.message}`);
+  for (let round = 1; round <= TRIES; round++) {
+    for (const url of FEEDS) {
+      try {
+        const r = await fetch(url, {
+          headers: { "User-Agent": "BookVerse catalogue updater" },
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const buf = Buffer.from(await r.arrayBuffer());
+        // A maintenance page or a cut-off transfer isn't a catalogue.
+        if (buf.length < 1_000_000) throw new Error(`only ${buf.length} bytes`);
+        console.log(`downloaded ${(buf.length / 1048576).toFixed(1)} MB from ${url}`);
+        return buf;
+      } catch (err) {
+        console.warn(`round ${round}: skipping ${url}: ${err.message}`);
+      }
     }
+    if (round < TRIES) await new Promise((r) => setTimeout(r, round * 60_000));
   }
-  throw new Error("no mirror answered");
+  return null;
 }
 
 /** RFC-4180 CSV: quotes, doubled quotes, newlines inside cells. */
@@ -78,7 +90,14 @@ function* rows(text) {
 const LIFE_DATES =
   /,\s*(?:ca\.\s*)?-?\d{1,4}\??\s*(?:BCE)?\s*-?\s*(?:ca\.\s*)?\d{0,4}\??\s*(?:BCE)?\s*$/i;
 
-const text = gunzipSync(await download()).toString("utf8");
+const gz = await download();
+if (!gz) {
+  // Not an error in our code: Gutenberg is out. Keep the current catalogue
+  // and try again on the next scheduled run.
+  console.log("::warning::Nenhum espelho do Gutenberg respondeu; o catálogo atual foi mantido.");
+  process.exit(0);
+}
+const text = gunzipSync(gz).toString("utf8");
 const lines = [];
 let header = true;
 for (const c of rows(text)) {

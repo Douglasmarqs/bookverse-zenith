@@ -26,6 +26,7 @@ import {
   type DiaryReactionId,
 } from "@/lib/diary";
 import { subscribeLibrary, type LibraryEntry } from "@/lib/library";
+import { backdropClose } from "@/lib/backdrop";
 
 export const Route = createFileRoute("/diario")({
   head: () => ({
@@ -635,7 +636,7 @@ function Composer({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-[60] bg-black/40"
-            onClick={onClose}
+            {...backdropClose(onClose)}
           />
           <motion.div
             role="dialog"

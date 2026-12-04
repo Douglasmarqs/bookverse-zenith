@@ -1,7 +1,7 @@
 /**
  * User profile + XP — backs the real ranking. Document lives at
  * `users/{uid}` with shape:
- *   { displayName, username, bio, email, photoURL, xp, booksCompleted, createdAt, updatedAt }
+ *   { displayName, username, bio, photoURL, xp, booksCompleted, createdAt, updatedAt }
  *
  * Requires a Firestore security rule allowing:
  *   - read: anyone signed in (ranking needs to read other users' public fields)
@@ -10,6 +10,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -28,7 +29,8 @@ export interface UserProfile {
   displayName: string;
   username?: string | null;
   bio?: string | null;
-  email: string | null;
+  /** Legacy: no longer stored (the profile is public). */
+  email?: string | null;
   photoURL: string | null;
   /** A user-uploaded photo, stored as a small JPEG data URL — kept
    * separate from `photoURL` (which tracks the provider's photo, e.g.
@@ -137,8 +139,20 @@ function monthKey(d: Date): string {
  * throws — this is called fire-and-forget from the header on every auth
  * change, so failures are logged, not surfaced.
  */
-export async function ensureUserProfile(user: User): Promise<void> {
-  if (user.isAnonymous) return;
+// One check per account at a time: sign-in fires several auth events at
+// once, and parallel checks would all try to create the same profile.
+const ensuring = new Map<string, Promise<void>>();
+
+export function ensureUserProfile(user: User): Promise<void> {
+  if (user.isAnonymous) return Promise.resolve();
+  const running = ensuring.get(user.uid);
+  if (running) return running;
+  const job = ensureUserProfileOnce(user).finally(() => ensuring.delete(user.uid));
+  ensuring.set(user.uid, job);
+  return job;
+}
+
+async function ensureUserProfileOnce(user: User): Promise<void> {
   const fb = getFirebase();
   if (!fb) return;
 
@@ -151,8 +165,9 @@ export async function ensureUserProfile(user: User): Promise<void> {
       await withDeadline(
         setDoc(ref, {
           uid: user.uid,
-          displayName: user.displayName || user.email?.split("@")[0] || "Leitor",
-          email: user.email ?? null,
+          displayName: user.displayName || "Leitor",
+          // No e-mail here: this document is public to other readers (the
+          // ranking shows names and XP). The address lives in Auth only.
           photoURL: user.photoURL ?? null,
           xp: 0,
           booksCompleted: 0,
@@ -181,6 +196,8 @@ export async function ensureUserProfile(user: User): Promise<void> {
 
     const data = snap.data();
     const patch: Record<string, unknown> = {};
+    // Older profiles kept the e-mail on this public document: take it out.
+    if ("email" in data) patch.email = deleteField();
     if (user.displayName && data.displayName !== user.displayName) {
       patch.displayName = user.displayName;
     }
@@ -344,6 +361,10 @@ export async function deleteUserData(uid: string): Promise<void> {
     console.warn("[user-profile] failed to delete reviews", err);
   }
   await deleteCollection(`users/${uid}/reviewIndex`);
+  // The push reminder (tokens of this person's devices).
+  await deleteDoc(doc(fb.db, "pushReminders", uid)).catch(() => {});
+  // Indicações: comentários, participação e as criadas por esta conta.
+  await import("./shares").then((m) => m.forgetMeInShares(uid)).catch(() => {});
   try {
     await deleteDoc(doc(fb.db, "users", uid));
   } catch (err) {

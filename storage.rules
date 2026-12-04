@@ -33,5 +33,10 @@ service firebase.storage {
 
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
+
+    // Anything else in the bucket: no client access.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
   }
 }

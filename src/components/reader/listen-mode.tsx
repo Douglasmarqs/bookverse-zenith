@@ -28,6 +28,7 @@ import { toast } from "sonner";
 
 import { BookArt } from "@/components/book-art";
 import { bookPalette } from "@/lib/faux-books";
+import { backdropClose } from "@/lib/backdrop";
 
 interface Props {
   open: boolean;
@@ -701,7 +702,7 @@ export function ListenMode({
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   className="fixed inset-0 z-[81] bg-black/45"
-                  onClick={() => setPickerOpen(false)}
+                  {...backdropClose(() => setPickerOpen(false))}
                 />
                 <motion.div
                   role="dialog"

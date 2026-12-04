@@ -102,7 +102,7 @@ export async function saveReview(
       ref,
       {
         uid: user.uid,
-        displayName: user.displayName || user.email?.split("@")[0] || "Leitor",
+        displayName: user.displayName || "Leitor",
         photoURL: user.photoURL ?? null,
         avatarEmoji: profile?.avatarEmoji ?? null,
         rating,

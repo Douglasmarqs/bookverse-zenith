@@ -25,6 +25,7 @@ import {
 
 import { setAmbient, stopAmbient } from "@/lib/ambient-sound";
 import { loadSettings, saveSettings, type AmbientSound } from "@/lib/reader-store";
+import { backdropClose } from "@/lib/backdrop";
 
 const SOUNDS: { value: AmbientSound; label: string; icon: typeof CloudRain }[] = [
   { value: "off", label: "Silêncio", icon: Volume2 },
@@ -110,7 +111,7 @@ export function PdfPullSheet({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="fixed inset-0 z-[60] bg-black/35"
-              onClick={() => setOpen(false)}
+              {...backdropClose(() => setOpen(false))}
             />
             <motion.div
               role="dialog"

@@ -32,6 +32,7 @@ import { setPdfMode } from "@/lib/pdf-mode";
 import { PdfDisplaySettingsPanel } from "@/components/reader/pdf-display-settings";
 import { PdfPullSheet } from "@/components/reader/pdf-pull-sheet";
 import { languageOfBook, rememberBookLanguage } from "@/lib/book-language";
+import { PAGE_ZONE } from "@/components/reader/page-turn";
 import {
   loadPdfDisplaySettings,
   savePdfDisplaySettings,
@@ -79,7 +80,7 @@ export function PdfPageViewer({ uid, book }: { uid: string; book: PdfBook }) {
   const pdfRef = useRef<PdfDocument | null>(null);
   const destroyPdfRef = useRef<(() => Promise<void>) | null>(null);
   const renderCancelRef = useRef<(() => void) | null>(null);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const pageTurnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isPageTurningRef = useRef(false);
   const [page, setPage] = useState(1);
@@ -496,7 +497,10 @@ export function PdfPageViewer({ uid, book }: { uid: string; book: PdfBook }) {
             return;
           }
           const touch = event.touches[0];
-          touchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+          touchStartRef.current =
+            touch && event.touches.length === 1
+              ? { x: touch.clientX, y: touch.clientY, t: performance.now() }
+              : null;
         }}
         onTouchEnd={(event) => {
           if (marking || settingsOpen) {
@@ -509,8 +513,23 @@ export function PdfPageViewer({ uid, book }: { uid: string; book: PdfBook }) {
           if (!start || !touch) return;
           const dx = touch.clientX - start.x;
           const dy = touch.clientY - start.y;
+          // A quick tap on either side turns the page, with the same zones
+          // as the EPUB reader (buttons and marks keep their own taps).
+          if (Math.hypot(dx, dy) < 10 && performance.now() - start.t < 400) {
+            const el = event.target as Element | null;
+            if (el?.closest?.("button, a, input, [role=dialog]")) return;
+            const box = event.currentTarget.getBoundingClientRect();
+            const x = (touch.clientX - box.left) / Math.max(1, box.width);
+            if (x < PAGE_ZONE || x > 1 - PAGE_ZONE) {
+              event.preventDefault(); // no ghost click on what lies beneath
+              goTo(page + (x < PAGE_ZONE ? -1 : 1));
+            }
+            return;
+          }
           if (Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-            goTo(page + (dx > 0 ? 1 : -1));
+            // Like a paper page (and the EPUB reader): drag it to the left
+            // for the next one, to the right to go back.
+            goTo(page + (dx < 0 ? 1 : -1));
           }
         }}
       >
@@ -635,7 +654,7 @@ export function PdfPageViewer({ uid, book }: { uid: string; book: PdfBook }) {
         )}
         {marking && !error && (
           <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center">
-            <p className="rounded-full bg-foreground/90 px-4 py-2 text-xs font-medium text-white shadow-lg">
+            <p className="rounded-full bg-foreground/90 px-4 py-2 text-xs font-medium text-background shadow-lg">
               Arraste sobre o trecho — o marcador desliga depois
             </p>
           </div>

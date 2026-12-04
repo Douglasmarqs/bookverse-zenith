@@ -119,22 +119,30 @@ export function normalizeLang(code?: string | null): string | null {
   return map[c] ?? map[base] ?? (base.length <= 3 ? base || null : null);
 }
 
-/** Best guess from a sample of the text; null when there's too little. */
-export function guessLanguage(text: string): string | null {
+/** Each language's share of marker words in a sample of the text. */
+function scores(text: string): { lang: string; score: number }[] | null {
   const words = text.toLowerCase().match(/[a-zà-ÿ]+/g);
   if (!words || words.length < 40) return null;
   const sample = words.slice(0, 4000);
-  let best: string | null = null;
-  let bestScore = 0;
-  for (const [lang, list] of Object.entries(MARKERS)) {
-    const set = new Set(list);
-    const score = sample.reduce((n, w) => n + (set.has(w) ? 1 : 0), 0) / sample.length;
-    if (score > bestScore) {
-      bestScore = score;
-      best = lang;
-    }
-  }
-  return bestScore > 0.04 ? best : null;
+  return Object.entries(MARKERS)
+    .map(([lang, list]) => {
+      const set = new Set(list);
+      return { lang, score: sample.reduce((n, w) => n + (set.has(w) ? 1 : 0), 0) / sample.length };
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
+/** Best guess from a sample of the text; null when there's too little. */
+export function guessLanguage(text: string): string | null {
+  const s = scores(text);
+  return s && s[0]!.score > 0.04 ? s[0]!.lang : null;
+}
+
+/** A guess sure enough to overrule what the file itself says. */
+function confidentGuess(text: string): string | null {
+  const s = scores(text);
+  if (!s || s[0]!.score < 0.08) return null;
+  return s[0]!.score >= (s[1]?.score ?? 0) * 1.6 ? s[0]!.lang : null;
 }
 
 function readAll(): Record<string, string> {
@@ -163,17 +171,20 @@ export function bookLanguage(readerId?: string | null): string | null {
   return readAll()[readerId] ?? null;
 }
 
-/** Language of a parsed book: its metadata, else a guess from its text. */
+/**
+ * Language of a parsed book: the text itself when it is clear about it
+ * (many EPUBs and PDFs keep their editor's default "en" even when the book
+ * is in Portuguese), else the metadata, else a looser guess.
+ */
 export function languageOfBook(book: {
   language?: string | null;
   chapters: { paragraphs: string[] }[];
 }): string | null {
   const meta = normalizeLang(book.language);
-  if (meta) return meta;
   let text = "";
   for (const c of book.chapters) {
     text += " " + c.paragraphs.join(" ");
     if (text.length > 20000) break;
   }
-  return guessLanguage(text);
+  return confidentGuess(text) ?? meta ?? guessLanguage(text);
 }
