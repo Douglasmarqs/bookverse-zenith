@@ -186,7 +186,16 @@ function BookPage() {
       });
       setOthers(matches);
       setCopy((prev) => {
-        if (!prev) return matches.find((m) => m.readerId) ?? matches[0] ?? null;
+        // Prefer the edition in Portuguese (the original, for Brazilian and
+        // Portuguese classics) over a translation that shares the title.
+        if (!prev)
+          return (
+            matches.find((m) => m.readerId && m.language === "pt") ??
+            matches.find((m) => m.readerId) ??
+            matches.find((m) => m.language === "pt") ??
+            matches[0] ??
+            null
+          );
         // Same copy found by the search: borrow what the link didn't carry.
         const same = r.find((m) => m.key === prev.key);
         return same && !prev.language ? { ...prev, language: same.language } : prev;
