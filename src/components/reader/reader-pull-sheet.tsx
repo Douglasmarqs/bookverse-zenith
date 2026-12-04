@@ -25,6 +25,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Lumi, LumiFace } from "@/components/brand/lumi";
+import { humanize } from "@/lib/chapter-title";
 import type { ReaderSettings, ReaderTheme, TurnStyle } from "@/lib/reader-store";
 
 type Chrome = {
@@ -670,24 +671,6 @@ export interface Where {
   /** "Back to where you were" after a jump, when there is one. */
   backLabel: string | null;
   onBack: () => void;
-}
-
-/**
- * "FavorFecharOsOlhos-2" → "Favor Fechar Os Olhos 2" (titles that came from
- * file names). Normal titles ("O McDonald's") are left alone: only words
- * with two or more humps are split.
- */
-function humanize(t: string) {
-  return t
-    .replace(/[_-]+/g, " ")
-    .split(/\s+/)
-    .map((w) =>
-      /[a-zà-ÿ][A-ZÀ-Þ].*[a-zà-ÿ][A-ZÀ-Þ]/.test(w)
-        ? w.replace(/([a-zà-ÿ])([A-ZÀ-Þ])/g, "$1 $2").replace(/([A-Za-zÀ-ÿ])(\d)/g, "$1 $2")
-        : w,
-    )
-    .join(" ")
-    .trim();
 }
 
 /**

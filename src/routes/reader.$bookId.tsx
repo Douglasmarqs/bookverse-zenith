@@ -113,6 +113,8 @@ import { ReaderPageSkeleton } from "@/components/reader-page-skeleton";
 import { PdfPageViewer } from "@/components/reader/pdf-page-viewer";
 import { usePdfMode } from "@/lib/pdf-mode";
 import { LumiFace } from "@/components/brand/lumi";
+import { ChapterToast, type ChapterToastData } from "@/components/reader/chapter-toast";
+import { humanize } from "@/lib/chapter-title";
 import { ReaderPullSheet, type PullSheetAsk } from "@/components/reader/reader-pull-sheet";
 import { ensureBookInCloud } from "@/lib/cloud-heal";
 import { languageOfBook, rememberBookLanguage } from "@/lib/book-language";
@@ -926,7 +928,9 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     controlsTimer.current = setTimeout(() => setControlsVisible(false), 3600);
   }, []);
 
+  const openedAtRef = useRef(0);
   useEffect(() => {
+    openedAtRef.current = Date.now();
     setControlsVisible(false);
     setResumeCard("in");
     const out = setTimeout(() => setResumeCard((c) => (c ? "out" : c)), 3600);
@@ -2043,6 +2047,42 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     ),
   );
 
+  // A new chapter: the controls step aside and a quick note (with Lumi)
+  // says where you've arrived — it floats away on its own.
+  const [chapterToast, setChapterToast] = useState<ChapterToastData | null>(null);
+  const toastChapterRef = useRef<number | null>(null);
+  useEffect(() => {
+    const prev = toastChapterRef.current;
+    toastChapterRef.current = chapterIndex;
+    if (prev === null || prev === chapterIndex) return;
+    // Restoring where you stopped isn't "a new chapter" — the resume card
+    // covers the opening.
+    if (Date.now() - openedAtRef.current < 2000) return;
+    setControlsVisible(false);
+    setResumeCard(null);
+    const words = chapterWords[chapterIndex] ?? 0;
+    const mins = Math.max(1, Math.round(words / WPM));
+    const raw = humanize(book.chapters[chapterIndex]?.title ?? "");
+    const label = `Capítulo ${romanize(chapterIndex + 1)}`;
+    setChapterToast({
+      key: Date.now(),
+      label,
+      title: raw && raw.toLowerCase() !== label.toLowerCase() ? raw : "",
+      minutes: words > 0 ? `${mins} min` : `de ${book.chapters.length}`,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapterIndex]);
+  const closeChapterToast = useCallback(() => setChapterToast(null), []);
+
+  // The controls card tidies itself away when left alone.
+  const [controlsPoke, setControlsPoke] = useState(0);
+  useEffect(() => {
+    if (!controlsVisible || scrubValue !== null) return;
+    if (panelOpen || tocOpen || listenOpen || overviewOpen) return;
+    const t = setTimeout(() => setControlsVisible(false), 5000);
+    return () => clearTimeout(t);
+  }, [controlsVisible, scrubValue, controlsPoke, panelOpen, tocOpen, listenOpen, overviewOpen]);
+
   // Feeds "Lendo agora" and the Início card with where you are.
   useEffect(() => {
     if (!hydrated) return;
@@ -3014,6 +3054,13 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           </>
         )}
 
+        <ChapterToast
+          data={chapterToast}
+          onDone={closeChapterToast}
+          chrome={chrome}
+          accent={ACCENT}
+        />
+
         {resumeCard && (
           <ResumeCard
             leaving={resumeCard === "out"}
@@ -3509,6 +3556,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       {/* Controls card (mockup 09) */}
       <div
         data-reader-action="true"
+        onPointerDownCapture={() => setControlsPoke((n) => n + 1)}
         className={`absolute inset-x-3 bottom-[max(1.6rem,calc(env(safe-area-inset-bottom)+0.6rem))] z-30 mx-auto max-w-[560px] origin-bottom rounded-[30px] lg:hidden px-[18px] pb-3.5 pt-[18px] transition-[opacity,transform,translate,scale] ${
           controlsVisible
             ? "translate-y-0 scale-100 opacity-100 duration-[520ms] ease-[cubic-bezier(.16,1,.3,1)]"
@@ -3521,6 +3569,39 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           boxShadow: `0 24px 60px -20px rgba(0,0,0,.35), inset 0 0 0 1px ${chrome.line}`,
         }}
       >
+        {/* Grabber: tap it or pull it down to put the card away. */}
+        <button
+          type="button"
+          aria-label="Fechar controles"
+          tabIndex={controlsVisible ? 0 : -1}
+          onClick={() => setControlsVisible(false)}
+          onPointerDown={(e) => {
+            const y0 = e.clientY;
+            const el = e.currentTarget.parentElement;
+            const move = (ev: PointerEvent) => {
+              const dy = Math.max(0, ev.clientY - y0);
+              if (!el) return;
+              el.style.transitionDuration = "0ms";
+              el.style.translate = `0 ${dy * 0.6}px`;
+            };
+            const up = (ev: PointerEvent) => {
+              window.removeEventListener("pointermove", move);
+              window.removeEventListener("pointerup", up);
+              window.removeEventListener("pointercancel", up);
+              if (el) {
+                el.style.transitionDuration = "";
+                el.style.translate = "";
+              }
+              if (ev.clientY - y0 > 28) setControlsVisible(false);
+            };
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", up);
+            window.addEventListener("pointercancel", up);
+          }}
+          className="absolute inset-x-0 top-0 mx-auto flex h-[18px] w-24 touch-none items-start justify-center pt-[7px]"
+        >
+          <span className="h-[4px] w-9 rounded-full" style={{ background: chrome.line }} />
+        </button>
         {(() => {
           const n = book.chapters.length;
           const value = scrubValue ?? Math.round(overallProgress * 1000);
