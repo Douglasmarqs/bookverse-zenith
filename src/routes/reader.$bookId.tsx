@@ -2998,7 +2998,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           <article
             ref={articleRef}
             data-selectable={touchSelect ? undefined : ""}
-            className={`mx-auto ${controlsVisible && !panelOpen ? "reader-dim" : ""}`}
+            className="mx-auto"
             style={{
               maxWidth: twoPageOn ? "none" : `${settings.maxWidth}ch`,
               paddingInline:
@@ -3070,6 +3070,18 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             </nav>
           </article>
         </div>
+
+        {/* Hush the page behind the controls. A veil of the page colour
+            fades in its own layer; dimming the text itself snapped (and
+            re-rasterized the whole page), which read as a flash. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-[5] transition-opacity duration-300 ease-out lg:hidden"
+          style={{
+            background: theme.bg,
+            opacity: controlsVisible && !panelOpen ? 0.45 : 0,
+          }}
+        />
 
         {twoPageOn && (
           <div
@@ -3695,6 +3707,16 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         >
           <span className="h-[4px] w-9 rounded-full" style={{ background: chrome.line }} />
         </button>
+        <button
+          type="button"
+          aria-label="Fechar"
+          tabIndex={controlsVisible ? 0 : -1}
+          onClick={() => setControlsVisible(false)}
+          className="press absolute right-3 top-3 z-10 grid h-[30px] w-[30px] place-items-center rounded-full"
+          style={{ background: chrome.surface2, color: chrome.muted }}
+        >
+          <XIcon className="h-[15px] w-[15px]" strokeWidth={2.4} />
+        </button>
         {(() => {
           const n = book.chapters.length;
           const value = scrubValue ?? Math.round(overallProgress * 1000);
@@ -3714,7 +3736,8 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                 title="Visão geral das páginas"
                 className="absolute top-0 h-8 -translate-x-1/2 whitespace-nowrap rounded-[10px] px-3 text-xs font-semibold"
                 style={{
-                  left: `clamp(86px, ${pct}%, calc(100% - 86px))`,
+                  // Stops short of the close button on the right.
+                  left: `clamp(86px, ${pct}%, calc(100% - 112px))`,
                   background: chrome.ink,
                   color: chrome.card,
                 }}

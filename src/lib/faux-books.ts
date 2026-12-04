@@ -1,3 +1,4 @@
+import type React from "react";
 /**
  * Generated covers ("capa viva"). Every book gets a palette — background,
  * text and accent — used by its typographic cover and to tint the screens
@@ -234,6 +235,11 @@ export function bookPalette(
 ): { bg: string; fg: string; accent: string } {
   const b = fauxBookFor(title, author);
   return { bg: b.bg, fg: b.fg, accent: b.accent };
+}
+
+/** CSS variables for a `.book-surface` painted in this book's colours. */
+export function bookSurfaceVars(pal: { bg: string; fg: string; accent: string }) {
+  return { "--b-bg": pal.bg, "--b-fg": pal.fg, "--b-acc": pal.accent } as React.CSSProperties;
 }
 
 export function motifSvg(b: { bg: string; fg: string; accent: string; motif: CoverMotif }): string {
