@@ -159,7 +159,9 @@ self.addEventListener("notificationclick", (event) => {
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientsArr) => {
       const existing = clientsArr.find((c) => "focus" in c);
       if (existing) {
-        return existing.focus().then((c) => (c && c.url !== url && "navigate" in c ? c.navigate(url) : c));
+        return existing
+          .focus()
+          .then((c) => (c && c.url !== url && "navigate" in c ? c.navigate(url) : c));
       }
       return self.clients.openWindow(url);
     }),
