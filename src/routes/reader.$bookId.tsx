@@ -3972,6 +3972,8 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         chapterLabel={`Cap. ${romanize(chapterIndex + 1)} · ${chapter.title}`}
         paragraphs={chapter.paragraphs}
         startParagraph={Math.floor(scrollRatio * Math.max(0, chapter.paragraphs.length - 1))}
+        // Closing the player opens the page where the voice stopped.
+        onPosition={(p) => jumpTo(chapterIndex, p / Math.max(1, chapter.paragraphs.length))}
         onChapterEnd={() => {
           if (chapterIndex < book.chapters.length - 1) {
             goto(chapterIndex + 1, 0);

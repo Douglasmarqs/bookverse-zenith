@@ -1,18 +1,30 @@
 /**
- * Ouvir — any book becomes audio. Two engines:
- *  - "Vozes naturais": neural voices from the server (/api/tts), played as
- *    MP3 with the next sentences fetched ahead, lock-screen controls and
- *    playback that keeps going with the screen off.
- *  - "Vozes do aparelho": the device's own voice (Web Speech API, offline),
- *    best-sounding voices first.
- * The sentence being read is highlighted, karaoke-style. Mockup 12.
+ * Ouvir — any book becomes audio, and you can read along while it plays.
+ *
+ * Two views share one engine:
+ *  - "Capa": the cover with the chapter's text running underneath.
+ *  - "Ler junto": the whole chapter on screen, the passage being read
+ *    highlighted and filling word by word, the page following the voice.
+ *    Tap any sentence to listen from there.
+ *
+ * Two voices:
+ *  - "Vozes naturais": neural voices from /api/tts, played as MP3. The
+ *    chapter is cut into long passages (~1½ min of audio each) so a
+ *    listener needs well under one request a minute; playback starts with
+ *    a short lead-in so the first words come fast. When the provider is
+ *    busy the device voice covers that passage only, then the natural
+ *    voice returns.
+ *  - "Vozes do aparelho": the device's own voice (Web Speech API, offline).
  */
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  BookOpenText,
   Check,
   ChevronDown,
+  Disc3,
   Gauge,
+  LocateFixed,
   MicVocal,
   Pause,
   Play,
@@ -20,7 +32,6 @@ import {
   RotateCw,
   Sparkles,
   Smartphone,
-  Text as TextIcon,
   Timer,
   X,
 } from "lucide-react";
@@ -42,18 +53,33 @@ interface Props {
   startParagraph: number;
   /** Called when the chapter ends and listening should continue. */
   onChapterEnd: () => void;
+  /** Paragraph the voice reached, so the reader can open there on close. */
+  onPosition?: (paragraph: number) => void;
 }
 
 const RATES = [0.8, 1, 1.25, 1.5, 2];
 const TIMERS = ["off", "chapter", 15, 30] as const;
 type SleepTimer = (typeof TIMERS)[number];
+type View = "capa" | "texto";
 const VOICE_KEY = "bookverse:listen-voice";
-/** Server limit per request; longer sentences are split at commas. */
+const VIEW_KEY = "bookverse:listen-view";
+/** Longest single sentence piece; longer ones are split at commas. */
 const MAX_PIECE = 600;
-/** Natural voices read a few sentences per request: fewer round trips, a
- * steadier voice across sentences and well inside the provider's rate
- * limit (one request every ~15 s of listening). */
-const NATURAL_GROUP = 420;
+/** Natural-voice passage: about 1½ minutes of audio per request. */
+const CLIP = 1300;
+/** First passage after (re)starting: short, so the voice starts quickly. */
+const LEAD = 300;
+/** Speaking speed used for times and seeking: characters per second at 1×. */
+const CPS = 14;
+/** How long to let the natural voice rest after the provider said "busy". */
+const BUSY_REST = 45_000;
+
+interface Sentence {
+  text: string;
+  para: number;
+  /** Characters before this sentence in the chapter (for time and seeking). */
+  start: number;
+}
 
 interface NaturalVoiceInfo {
   id: string;
@@ -83,24 +109,39 @@ function splitLong(text: string): string[] {
   return out;
 }
 
-function splitSentences(paragraphs: string[], group = 0): { text: string; para: number }[] {
-  const out: { text: string; para: number }[] = [];
+function splitSentences(paragraphs: string[]): Sentence[] {
+  const out: Sentence[] = [];
+  let at = 0;
   paragraphs.forEach((p, para) => {
     const parts = p.match(/[^.!?…]+[.!?…]+["”»)\]]*\s*|[^.!?…]+$/g) ?? [p];
-    const start = out.length;
     for (const part of parts) {
-      const t = part.trim();
+      const t = part.replace(/\s+/g, " ").trim();
       if (!t) continue;
       for (const piece of splitLong(t)) {
-        const last = out[out.length - 1];
-        // Join short sentences of the same paragraph into one passage.
-        if (group && out.length > start && last && last.text.length + piece.length + 1 <= group)
-          last.text = `${last.text} ${piece}`;
-        else out.push({ text: piece, para });
+        out.push({ text: piece, para, start: at });
+        at += piece.length + 1;
       }
     }
   });
   return out;
+}
+
+/** For each sentence, the last sentence of its natural-voice passage.
+ * Passages are cut the same way for everyone, so the CDN cache is shared. */
+function passageEnds(s: Sentence[]): number[] {
+  const end = new Array<number>(s.length);
+  let i = 0;
+  while (i < s.length) {
+    let j = i;
+    let len = s[i]!.text.length;
+    while (j + 1 < s.length && len + 1 + s[j + 1]!.text.length <= CLIP) {
+      j++;
+      len += 1 + s[j]!.text.length;
+    }
+    for (let k = i; k <= j; k++) end[k] = j;
+    i = j + 1;
+  }
+  return end;
 }
 
 /** Best-sounding device voices first: Portuguese, then "premium",
@@ -154,33 +195,43 @@ function prettyDeviceName(v: SpeechSynthesisVoice): { label: string; hint: strin
   return { label, hint: `${region} · ${quality}` };
 }
 
-function loadChoice(): VoiceChoice | null {
+function load<T>(key: string): T | null {
   try {
-    const raw = localStorage.getItem(VOICE_KEY);
-    return raw ? (JSON.parse(raw) as VoiceChoice) : null;
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
   } catch {
     return null;
   }
 }
-function saveChoice(c: VoiceChoice) {
+function save(key: string, value: unknown) {
   try {
-    localStorage.setItem(VOICE_KEY, JSON.stringify(c));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // storage unavailable
   }
 }
 
-/** Rough speaking time: ~14 characters per second at 1×. */
-const secondsFor = (text: string, rate: number) => text.length / 14 / rate;
 const clock = (s: number) => {
   const v = Math.max(0, Math.round(s));
-  return `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`;
+  const h = Math.floor(v / 3600);
+  const m = Math.floor((v % 3600) / 60);
+  const ss = String(v % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${String(m).padStart(2, "0")}:${ss}`;
 };
+
+/** Start of the word that contains `ch`. */
+const wordStart = (text: string, ch: number) =>
+  ch <= 0 ? 0 : Math.min(text.length, text.lastIndexOf(" ", ch - 1) + 1);
 
 const isApple =
   typeof navigator !== "undefined" &&
   (/iP(hone|ad|od)/.test(navigator.userAgent) ||
     (/Macintosh/.test(navigator.userAgent) && "ontouchend" in document));
+
+interface Pos {
+  s: number;
+  ch: number;
+}
 
 export function ListenMode({
   open,
@@ -192,26 +243,45 @@ export function ListenMode({
   paragraphs,
   startParagraph,
   onChapterEnd,
+  onPosition,
 }: Props) {
   const pal = bookPalette(title, author);
   const speechOk = typeof window !== "undefined" && "speechSynthesis" in window;
-  const [idx, setIdx] = useState(0);
+  const [pos, setPosState] = useState<Pos>({ s: 0, ch: 0 });
+  const posRef = useRef<Pos>({ s: 0, ch: 0 });
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [rate, setRate] = useState(1);
+  const [view, setView] = useState<View>(() =>
+    load<View>(VIEW_KEY) === "texto" ? "texto" : "capa",
+  );
   const [deviceVoices, setDeviceVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [naturalVoices, setNaturalVoices] = useState<NaturalVoiceInfo[] | null>(null);
   const [choice, setChoice] = useState<VoiceChoice | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sleep, setSleep] = useState<SleepTimer>("off");
+  const [drag, setDrag] = useState<number | null>(null);
   const sleepAt = useRef<number | null>(null);
   const playingRef = useRef(false);
-  const idxRef = useRef(0);
   /** Bumped on every (re)start so stale async work can bail out. */
   const tokenRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  /** The passage loaded in the audio element (to resume after a pause). */
+  const audioSeg = useRef<{ from: number; to: number } | null>(null);
   const clips = useRef(new Map<string, Promise<string>>());
   const continueNext = useRef(false);
+  const rafRef = useRef(0);
+  /** Natural voice resting (provider busy) until this time. */
+  const restUntil = useRef(0);
+  const startSentence = useRef(0);
+
+  const setPos = useCallback((s: number, ch: number) => {
+    const p = posRef.current;
+    if (p.s === s && p.ch === ch) return;
+    posRef.current = { s, ch };
+    setPosState({ s, ch });
+  }, []);
 
   // Voices: natural ones from the server, the device's own as fallback.
   useEffect(() => {
@@ -224,16 +294,16 @@ export function ListenMode({
 
   useEffect(() => {
     if (!speechOk) return;
-    const load = () => setDeviceVoices(rankDeviceVoices(window.speechSynthesis.getVoices()));
-    load();
-    window.speechSynthesis.addEventListener?.("voiceschanged", load);
-    return () => window.speechSynthesis.removeEventListener?.("voiceschanged", load);
+    const loadVoices = () => setDeviceVoices(rankDeviceVoices(window.speechSynthesis.getVoices()));
+    loadVoices();
+    window.speechSynthesis.addEventListener?.("voiceschanged", loadVoices);
+    return () => window.speechSynthesis.removeEventListener?.("voiceschanged", loadVoices);
   }, [speechOk]);
 
   // Saved choice, or the best available voice.
   useEffect(() => {
     if (choice || naturalVoices === null) return;
-    const saved = loadChoice();
+    const saved = load<VoiceChoice>(VOICE_KEY);
     if (saved?.kind === "natural" && naturalVoices.some((v) => v.id === saved.id))
       return setChoice(saved);
     if (saved?.kind === "device" && deviceVoices.some((v) => v.voiceURI === saved.uri))
@@ -243,27 +313,33 @@ export function ListenMode({
   }, [choice, naturalVoices, deviceVoices]);
 
   const deviceVoice =
-    choice?.kind === "device" ? deviceVoices.find((v) => v.voiceURI === choice.uri) : undefined;
+    choice?.kind === "device"
+      ? deviceVoices.find((v) => v.voiceURI === choice.uri)
+      : deviceVoices[0];
   const natural = choice?.kind === "natural" ? choice.id : null;
   const supported = !!natural || speechOk;
-  const sentences = useMemo(
-    () => splitSentences(paragraphs, natural ? NATURAL_GROUP : 0),
-    [paragraphs, natural],
-  );
-  /** Paragraph being read, so switching voice (and passage size) keeps the place. */
-  const paraRef = useRef<number | null>(null);
-  useEffect(() => {
-    paraRef.current = null;
-  }, [open, paragraphs]);
+  const sentences = useMemo(() => splitSentences(paragraphs), [paragraphs]);
+  const ends = useMemo(() => passageEnds(sentences), [sentences]);
+  const totalChars = useMemo(() => {
+    const last = sentences[sentences.length - 1];
+    return last ? last.start + last.text.length : 0;
+  }, [sentences]);
+  /** Sentence indexes of each paragraph, for rendering. */
+  const byPara = useMemo(() => {
+    const m: number[][] = paragraphs.map(() => []);
+    sentences.forEach((s, i) => m[s.para]?.push(i));
+    return m;
+  }, [paragraphs, sentences]);
 
   // Start where the reader is (or at the top of the next chapter).
   useEffect(() => {
     if (!open) return;
-    const from = paraRef.current ?? startParagraph;
-    const first = continueNext.current ? 0 : sentences.findIndex((s) => s.para >= from);
+    const first = continueNext.current ? 0 : sentences.findIndex((s) => s.para >= startParagraph);
     const i = Math.max(0, first);
-    setIdx(i);
-    idxRef.current = i;
+    startSentence.current = i;
+    posRef.current = { s: i, ch: 0 };
+    setPosState({ s: i, ch: 0 });
+    audioSeg.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sentences]);
 
@@ -277,22 +353,46 @@ export function ListenMode({
     return audioRef.current;
   };
 
+  const passageText = useCallback(
+    (from: number, to: number) =>
+      sentences
+        .slice(from, to + 1)
+        .map((s) => s.text)
+        .join(" "),
+    [sentences],
+  );
+
+  /** The passage starting at sentence `s` (a short one when `lead`). */
+  const passage = useCallback(
+    (s: number, lead: boolean) => {
+      const end = ends[s] ?? s;
+      if (!lead) return { from: s, to: end };
+      let to = s;
+      let len = sentences[s]!.text.length;
+      while (to + 1 <= end && len + 1 + sentences[to + 1]!.text.length <= LEAD) {
+        to++;
+        len += 1 + sentences[to]!.text.length;
+      }
+      return { from: s, to };
+    },
+    [ends, sentences],
+  );
+
   const clipUrl = useCallback(
-    (i: number, voice: string): Promise<string> | null => {
-      const s = sentences[i];
-      if (!s) return null;
-      const key = `${voice}|${s.text}`;
+    (from: number, to: number, voice: string): Promise<string> => {
+      const text = passageText(from, to);
+      const key = `${voice}|${text}`;
       let p = clips.current.get(key);
       if (!p) {
-        p = fetch(`/api/tts?v=${encodeURIComponent(voice)}&t=${encodeURIComponent(s.text)}`)
-          .then((r) => {
+        p = fetch(`/api/tts?v=${encodeURIComponent(voice)}&t=${encodeURIComponent(text)}`).then(
+          async (r) => {
             if (!r.ok) throw new Error(String(r.status));
-            return r.blob();
-          })
-          .then((b) => URL.createObjectURL(b));
+            return URL.createObjectURL(await r.blob());
+          },
+        );
         p.catch(() => clips.current.delete(key));
         clips.current.set(key, p);
-        if (clips.current.size > 40) {
+        if (clips.current.size > 12) {
           const oldest = clips.current.keys().next().value!;
           void clips.current
             .get(oldest)
@@ -303,103 +403,241 @@ export function ListenMode({
       }
       return p;
     },
-    [sentences],
+    [passageText],
   );
 
-  const stop = useCallback(() => {
+  const halt = useCallback(() => {
     tokenRef.current++;
-    playingRef.current = false;
-    setPlaying(false);
-    setLoading(false);
+    cancelAnimationFrame(rafRef.current);
     audioRef.current?.pause();
+    audioSeg.current = null;
     if (speechOk) window.speechSynthesis.cancel();
   }, [speechOk]);
 
+  const stop = useCallback(() => {
+    halt();
+    playingRef.current = false;
+    setPlaying(false);
+    setLoading(false);
+  }, [halt]);
+
   const finishChapter = useCallback(() => {
-    if (sleep === "chapter") return stop();
     stop();
+    if (sleep === "chapter") return;
     continueNext.current = true;
     onChapterEnd();
   }, [sleep, stop, onChapterEnd]);
 
-  const speak = useCallback(
-    (i: number) => {
-      const token = ++tokenRef.current;
-      if (speechOk) window.speechSynthesis.cancel();
-      audioRef.current?.pause();
-      if (i >= sentences.length) return finishChapter();
-      if (sleepAt.current && Date.now() > sleepAt.current) return stop();
-      idxRef.current = i;
-      paraRef.current = sentences[i]!.para;
-      setIdx(i);
-      const next = () => {
-        if (playingRef.current && tokenRef.current === token) speak(idxRef.current + 1);
+  /** Follows the MP3's playhead through the passage, word by word. Speech
+   * pauses are given extra weight so the estimate stays on the word. */
+  const track = useCallback(
+    (from: number, to: number, token: number) => {
+      const w: number[] = [];
+      let total = 0;
+      for (let i = from; i <= to; i++) {
+        const t = sentences[i]!.text;
+        const weight = t.length + 14 + (t.match(/[,;:—]/g)?.length ?? 0) * 4;
+        w.push(weight);
+        total += weight;
+      }
+      const loop = () => {
+        if (tokenRef.current !== token) return;
+        const a = audioRef.current;
+        if (a && a.duration && Number.isFinite(a.duration)) {
+          let at = (a.currentTime / a.duration) * total;
+          let i = 0;
+          while (i < w.length - 1 && at > w[i]!) at -= w[i++]!;
+          const s = from + i;
+          const text = sentences[s]!.text;
+          const ch = Math.min(text.length, Math.round((at / w[i]!) * (text.length + 6)));
+          setPos(s, wordStart(text, ch));
+        }
+        rafRef.current = requestAnimationFrame(loop);
       };
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(loop);
+    },
+    [sentences, setPos],
+  );
 
-      if (natural) {
-        const clip = clipUrl(i, natural);
-        // Fetch ahead so the next sentences start without a gap.
-        for (let k = 1; k <= 3; k++) clipUrl(i + k, natural);
+  const runFrom = useCallback(
+    (s: number, lead: boolean) => {
+      halt();
+      const token = tokenRef.current;
+      if (s >= sentences.length) return finishChapter();
+      if (sleepAt.current && Date.now() > sleepAt.current) return stop();
+      setPos(s, 0);
+      const valid = () => playingRef.current && tokenRef.current === token;
+
+      // Natural voice (unless it's resting after "busy").
+      if (natural && Date.now() >= restUntil.current) {
+        const seg = passage(s, lead);
+        const after = seg.to + 1 < sentences.length ? passage(seg.to + 1, false) : null;
         setLoading(true);
-        clip!
+        const current = clipUrl(seg.from, seg.to, natural);
+        // A short lead-in: fetch what follows right away so there's no gap.
+        if (lead && after) void clipUrl(after.from, after.to, natural).catch(() => {});
+        current
           .then(async (url) => {
             if (tokenRef.current !== token) return;
             const a = audio();
             a.src = url;
             a.playbackRate = rate;
-            a.onended = next;
+            a.onended = () => valid() && runFrom(seg.to + 1, false);
+            audioSeg.current = seg;
+            setBusy(false);
+            track(seg.from, seg.to, token);
             await a.play();
             setLoading(false);
+            if (!lead && after) void clipUrl(after.from, after.to, natural).catch(() => {});
           })
-          .catch(() => {
+          .catch((err: unknown) => {
             if (tokenRef.current !== token) return;
             setLoading(false);
-            // Server voice unavailable: carry on with the device's own voice.
-            if (deviceVoices[0] || speechOk) {
-              toast.message("Voz natural indisponível agora — usando a voz do aparelho.");
+            const status = err instanceof Error ? err.message : "";
+            if (status === "503") {
+              // Natural voices switched off on the server: use the device's.
+              setNaturalVoices([]);
               const fallback = deviceVoices[0];
               setChoice(fallback ? { kind: "device", uri: fallback.voiceURI } : null);
-            } else stop();
+              if (fallback)
+                toast.message("Vozes naturais indisponíveis — usando a voz do aparelho.");
+              else stop();
+              return;
+            }
+            // Busy or a hiccup: rest the natural voice for a moment and let
+            // the device voice carry on from the same sentence.
+            restUntil.current = Date.now() + (status === "429" ? BUSY_REST : 15_000);
+            if (!playingRef.current) return;
+            if (speechOk) {
+              setBusy(true);
+              runFrom(s, true);
+            } else {
+              setLoading(true);
+              setTimeout(() => valid() && runFrom(s, true), 5_000);
+            }
           });
         return;
       }
 
       if (!speechOk) return stop();
-      const u = new SpeechSynthesisUtterance(sentences[i]!.text);
+      const text = sentences[s]!.text;
+      const u = new SpeechSynthesisUtterance(text);
       u.lang = deviceVoice?.lang ?? "pt-BR";
       if (deviceVoice) u.voice = deviceVoice;
       u.rate = rate;
-      u.onend = next;
+      u.onboundary = (e) => {
+        if (tokenRef.current === token && (!e.name || e.name === "word"))
+          setPos(s, wordStart(text, e.charIndex));
+      };
+      u.onend = () => valid() && runFrom(s + 1, true);
+      u.onerror = () => {
+        if (!valid()) return;
+        // Standing in for a resting natural voice: wait for it instead.
+        if (natural) {
+          setLoading(true);
+          setTimeout(
+            () => valid() && runFrom(s, true),
+            Math.max(1_000, restUntil.current - Date.now()),
+          );
+        } else stop();
+      };
       window.speechSynthesis.speak(u);
+      setLoading(false);
     },
 
-    [sentences, natural, deviceVoice, deviceVoices, rate, speechOk, clipUrl, finishChapter, stop],
+    [
+      sentences,
+      natural,
+      deviceVoice,
+      deviceVoices,
+      rate,
+      speechOk,
+      passage,
+      clipUrl,
+      track,
+      halt,
+      stop,
+      finishChapter,
+      setPos,
+    ],
   );
 
   const play = useCallback(() => {
     playingRef.current = true;
     setPlaying(true);
-    // A paused natural clip resumes mid-sentence instead of restarting.
+    // A paused natural passage resumes mid-sentence instead of restarting.
     const a = audioRef.current;
-    if (natural && a && a.src && a.paused && a.currentTime > 0 && !a.ended) {
-      tokenRef.current++;
+    const seg = audioSeg.current;
+    const p = posRef.current;
+    if (seg && a && a.src && a.paused && !a.ended && p.s >= seg.from && p.s <= seg.to) {
       const token = tokenRef.current;
-      a.onended = () => {
-        if (playingRef.current && tokenRef.current === token) speak(idxRef.current + 1);
-      };
-      void a.play().catch(() => speak(idxRef.current));
+      void a.play().catch(() => runFrom(p.s, true));
+      track(seg.from, seg.to, token);
       return;
     }
-    speak(idxRef.current);
-  }, [natural, speak]);
+    runFrom(p.s, true);
+  }, [runFrom, track]);
 
   const pause = useCallback(() => {
     playingRef.current = false;
     setPlaying(false);
     setLoading(false);
-    if (natural) audioRef.current?.pause();
-    else stop();
-  }, [natural, stop]);
+    if (audioSeg.current && audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+      cancelAnimationFrame(rafRef.current);
+    } else halt();
+  }, [halt]);
+
+  /** Move to a sentence; keeps playing if it was. */
+  const goTo = useCallback(
+    (s: number, startPlaying = false) => {
+      const i = Math.max(0, Math.min(sentences.length - 1, s));
+      if (startPlaying && !playingRef.current) {
+        playingRef.current = true;
+        setPlaying(true);
+      }
+      if (playingRef.current) runFrom(i, true);
+      else {
+        halt();
+        setPos(i, 0);
+      }
+    },
+    [sentences.length, runFrom, halt, setPos],
+  );
+
+  const pickSentence = useCallback((s: number) => goTo(s, true), [goTo]);
+
+  const sentenceAtChar = useCallback(
+    (c: number) => {
+      let lo = 0;
+      let hi = sentences.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (sentences[mid]!.start <= c) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo;
+    },
+    [sentences],
+  );
+
+  const jump = useCallback(
+    (deltaSeconds: number) => {
+      const p = posRef.current;
+      const here = (sentences[p.s]?.start ?? 0) + p.ch;
+      const target = here + deltaSeconds * CPS * rate;
+      let s = sentenceAtChar(Math.max(0, target));
+      // Past the middle of a sentence: start at the next one.
+      const hit = sentences[s];
+      if (deltaSeconds > 0 && hit && target - hit.start > hit.text.length / 2)
+        s = Math.min(sentences.length - 1, s + 1);
+      // Going back from the very start of a sentence lands on the previous one.
+      if (deltaSeconds < 0 && s === p.s && p.ch < 8) s = Math.max(0, s - 1);
+      goTo(s);
+    },
+    [sentences, rate, sentenceAtChar, goTo],
+  );
 
   // Next chapter arrived while listening: keep going.
   useEffect(() => {
@@ -413,11 +651,13 @@ export function ListenMode({
   // Speed applies at once; a new voice from the current sentence.
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = rate;
-    if (playingRef.current && !natural) speak(idxRef.current);
+    if (playingRef.current && !audioSeg.current) runFrom(posRef.current.s, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rate]);
   useEffect(() => {
-    if (playingRef.current) speak(idxRef.current);
+    restUntil.current = 0;
+    setBusy(false);
+    if (playingRef.current) runFrom(posRef.current.s, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [choice]);
 
@@ -437,22 +677,11 @@ export function ListenMode({
     [stop],
   );
 
-  const jump = useCallback(
-    (deltaSeconds: number) => {
-      let i = idxRef.current;
-      let acc = 0;
-      const step = deltaSeconds > 0 ? 1 : -1;
-      while (i + step >= 0 && i + step < sentences.length && acc < Math.abs(deltaSeconds)) {
-        i += step;
-        acc += secondsFor(sentences[i]!.text, rate);
-      }
-      idxRef.current = i;
-      setIdx(i);
-      if (playingRef.current) speak(i);
-      else if (audioRef.current) audioRef.current.removeAttribute("src");
-    },
-    [sentences, rate, speak],
-  );
+  const close = useCallback(() => {
+    const s = sentences[posRef.current.s];
+    if (s && posRef.current.s !== startSentence.current) onPosition?.(s.para);
+    onClose();
+  }, [sentences, onPosition, onClose]);
 
   // Lock screen / headphones controls.
   useEffect(() => {
@@ -496,27 +725,26 @@ export function ListenMode({
   }, [playing]);
 
   const choose = (c: VoiceChoice) => {
-    saveChoice(c);
+    save(VOICE_KEY, c);
     setChoice(c);
     setPickerOpen(false);
   };
+  const switchView = () => {
+    const v: View = view === "capa" ? "texto" : "capa";
+    save(VIEW_KEY, v);
+    setView(v);
+  };
 
-  const total = useMemo(
-    () => sentences.reduce((a, s) => a + secondsFor(s.text, rate), 0),
-    [sentences, rate],
-  );
-  const elapsed = useMemo(
-    () => sentences.slice(0, idx).reduce((a, s) => a + secondsFor(s.text, rate), 0),
-    [sentences, idx, rate],
-  );
-  const prev = sentences[idx - 1]?.text;
-  const cur = sentences[idx]?.text;
-  const nextText = sentences[idx + 1]?.text;
+  const hereChars = (sentences[pos.s]?.start ?? 0) + pos.ch;
+  const shownChars = drag ?? hereChars;
+  const elapsed = shownChars / CPS / rate;
+  const total = totalChars / CPS / rate;
   const voiceName = natural
     ? (naturalVoices?.find((v) => v.id === natural)?.label ?? "Natural")
     : deviceVoice
       ? prettyDeviceName(deviceVoice).label
       : "Voz";
+  const reading = view === "texto";
 
   return (
     <AnimatePresence>
@@ -529,9 +757,9 @@ export function ListenMode({
           animate={{ y: 0 }}
           exit={{ y: "100%" }}
           transition={{ type: "spring", stiffness: 300, damping: 36 }}
-          className="fixed inset-0 z-[80] overflow-y-auto"
+          className="fixed inset-0 z-[80] overflow-hidden"
           style={{
-            background: `linear-gradient(180deg, ${pal.bg}, color-mix(in oklab, ${pal.bg} 55%, #000))`,
+            background: `linear-gradient(180deg, ${pal.bg}, color-mix(in oklab, ${pal.bg} 62%, #000))`,
             color: pal.fg,
             fontFamily: "var(--font-sans)",
           }}
@@ -543,154 +771,237 @@ export function ListenMode({
               background: `radial-gradient(closest-side, color-mix(in oklab, ${pal.accent} 25%, transparent), transparent)`,
             }}
           />
-          <div className="relative mx-auto flex min-h-full max-w-md flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+0.75rem)]">
-            <div className="flex items-center justify-between">
+          <div className="relative mx-auto flex h-full max-w-xl flex-col px-5 pb-[max(1.1rem,env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+0.6rem)]">
+            {/* Header */}
+            <div className="flex shrink-0 items-center justify-between">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={close}
                 aria-label="Fechar"
-                className="grid h-[42px] w-[42px] place-items-center rounded-full"
+                className="press grid h-[42px] w-[42px] place-items-center rounded-full"
               >
                 <ChevronDown className="h-[26px] w-[26px]" />
               </button>
-              <div className="min-w-0 text-center">
+              <div className="min-w-0 px-2 text-center">
                 <p className="text-[11px] font-semibold tracking-[0.14em] opacity-65">OUVINDO</p>
                 <p className="truncate text-sm font-bold">{title}</p>
               </div>
-              <span className="w-[42px]" />
-            </div>
-
-            <div className="mx-auto mt-[min(18px,2dvh)] w-[min(190px,18dvh)]">
-              <BookArt title={title} author={author} cover={cover} lift eager />
-            </div>
-
-            <div className="mt-[26px] px-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.1em] opacity-60">
-                {chapterLabel}
-              </p>
-              {!supported ? (
-                <p className="mt-3 text-[15px] leading-relaxed opacity-80">
-                  Este navegador não tem leitura em voz alta. No celular, use o Chrome ou o Safari
-                  atualizados.
-                </p>
-              ) : (
-                <p
-                  className="mt-3 max-h-[min(9.5em,20dvh)] overflow-hidden text-[clamp(17px,2.7dvh,21px)] leading-[1.45] [mask-image:linear-gradient(#000_70%,transparent)]"
-                  style={{ fontFamily: '"Literata Variable", serif' }}
-                  aria-live="polite"
-                >
-                  {prev && (
-                    <span className="opacity-[.38]">
-                      {prev.length > 140 ? "…" + prev.slice(-140) : prev}{" "}
-                    </span>
-                  )}
-                  {cur && (
-                    <span
-                      className="rounded-md px-1 [box-decoration-break:clone] [-webkit-box-decoration-break:clone]"
-                      style={{ background: pal.accent, color: pal.bg }}
-                    >
-                      {cur}
-                    </span>
-                  )}
-                  {nextText && <span className="opacity-60"> {nextText}</span>}
-                </p>
-              )}
-            </div>
-
-            <div className="flex-1" />
-
-            <div className="mt-6 px-2">
-              <div className="h-[5px] overflow-hidden rounded-full bg-white/20">
-                <div
-                  className="h-full rounded-full"
-                  style={{ width: `${(elapsed / Math.max(1, total)) * 100}%`, background: pal.fg }}
-                />
-              </div>
-              <div className="mt-2 flex justify-between text-xs font-semibold opacity-65">
-                <span>{clock(elapsed)}</span>
-                <span>−{clock(total - elapsed)}</span>
-              </div>
-            </div>
-
-            <div className="mt-2.5 flex items-center justify-center gap-[34px]">
               <button
                 type="button"
-                aria-label="Voltar 15 segundos"
-                onClick={() => jump(-15)}
-                className="press"
+                onClick={switchView}
+                aria-label={reading ? "Mostrar a capa" : "Ler junto"}
+                className="press grid h-[42px] w-[42px] place-items-center rounded-full bg-white/[.12]"
               >
-                <RotateCcw className="h-[30px] w-[30px]" strokeWidth={1.8} />
+                {reading ? (
+                  <Disc3 className="h-[21px] w-[21px]" />
+                ) : (
+                  <BookOpenText className="h-[21px] w-[21px]" />
+                )}
               </button>
-              <button
-                type="button"
-                aria-label={playing ? "Pausar" : "Ouvir"}
-                onClick={() => (playing ? pause() : play())}
-                disabled={!supported || !choice}
-                className="press relative grid h-[78px] w-[78px] place-items-center rounded-full disabled:opacity-50"
-                style={{ background: pal.fg, color: pal.bg }}
-              >
-                {loading && (
+            </div>
+
+            {/* Cover (Capa) or compact book row (Ler junto) */}
+            <AnimatePresence initial={false} mode="popLayout">
+              {reading ? (
+                <motion.div
+                  key="row"
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.25 }}
+                  className="mt-3 flex shrink-0 items-center gap-3 px-1"
+                >
+                  <span className="w-[38px] shrink-0">
+                    <BookArt title={title} author={author} cover={cover} showText={false} eager />
+                  </span>
+                  <p className="min-w-0 truncate text-xs font-semibold uppercase tracking-[0.1em] opacity-70">
+                    {chapterLabel}
+                  </p>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="cover"
+                  initial={{ opacity: 0, scale: 0.92 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.92 }}
+                  transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                  className="shrink-0"
+                >
+                  <div className="mx-auto mt-[min(16px,1.6dvh)] w-[min(170px,21dvh)]">
+                    <BookArt title={title} author={author} cover={cover} lift eager />
+                  </div>
+                  <p className="mt-[min(22px,2.4dvh)] truncate px-1 text-xs font-semibold uppercase tracking-[0.1em] opacity-60">
+                    {chapterLabel}
+                  </p>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* The chapter, following the voice */}
+            {!supported ? (
+              <p className="mt-3 flex-1 px-1 text-[15px] leading-relaxed opacity-80">
+                Este navegador não tem leitura em voz alta. No celular, use o Chrome ou o Safari
+                atualizados.
+              </p>
+            ) : (
+              <ReadAlong
+                byPara={byPara}
+                sentences={sentences}
+                pos={pos}
+                accent={pal.accent}
+                large={reading}
+                onPick={pickSentence}
+              />
+            )}
+
+            {/* Controls */}
+            <div className="shrink-0 pt-2">
+              <div className="px-1">
+                <div className="relative h-6">
+                  <div className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 overflow-hidden rounded-full bg-white/20">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${(shownChars / Math.max(1, totalChars)) * 100}%`,
+                        background: pal.fg,
+                      }}
+                    />
+                  </div>
                   <span
                     aria-hidden
-                    className="absolute inset-[-5px] animate-spin rounded-full border-[3px] border-transparent"
-                    style={{ borderTopColor: pal.fg }}
+                    className="absolute top-1/2 h-[14px] w-[14px] -translate-x-1/2 -translate-y-1/2 rounded-full shadow"
+                    style={{
+                      left: `${(shownChars / Math.max(1, totalChars)) * 100}%`,
+                      background: pal.fg,
+                    }}
                   />
-                )}
-                {playing ? (
-                  <Pause className="h-[34px] w-[34px]" fill="currentColor" />
-                ) : (
-                  <Play className="ml-1 h-[34px] w-[34px]" fill="currentColor" />
-                )}
-              </button>
-              <button
-                type="button"
-                aria-label="Avançar 15 segundos"
-                onClick={() => jump(15)}
-                className="press"
-              >
-                <RotateCw className="h-[30px] w-[30px]" strokeWidth={1.8} />
-              </button>
-            </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(1, totalChars)}
+                    value={shownChars}
+                    aria-label="Posição no capítulo"
+                    aria-valuetext={`${clock(elapsed)} de ${clock(total)}`}
+                    onChange={(e) => setDrag(Number(e.target.value))}
+                    onPointerUp={(e) => {
+                      goTo(sentenceAtChar(Number((e.target as HTMLInputElement).value)));
+                      setDrag(null);
+                    }}
+                    onKeyUp={(e) => {
+                      goTo(sentenceAtChar(Number((e.target as HTMLInputElement).value)));
+                      setDrag(null);
+                    }}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  />
+                </div>
+                <div className="flex justify-between text-xs font-semibold tabular-nums opacity-65">
+                  <span>{clock(elapsed)}</span>
+                  <span>−{clock(total - elapsed)}</span>
+                </div>
+              </div>
 
-            <div className="mt-[22px] flex justify-between gap-1.5 text-[12.5px] font-semibold">
-              <button
-                type="button"
-                onClick={() => setRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length]!)}
-                aria-label="Velocidade"
-                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.12] px-2.5"
-              >
-                <Gauge className="h-[15px] w-[15px]" />{" "}
-                {(Number.isInteger(rate) ? rate.toFixed(1) : String(rate)).replace(".", ",")}×
-              </button>
-              <button
-                type="button"
-                onClick={() => setPickerOpen(true)}
-                aria-label="Escolher voz"
-                className="inline-flex h-9 min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.12] px-2.5"
-              >
-                {natural ? (
-                  <Sparkles className="h-[15px] w-[15px] shrink-0" />
-                ) : (
-                  <MicVocal className="h-[15px] w-[15px] shrink-0" />
-                )}{" "}
-                <span className="truncate">{voiceName}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSleep(TIMERS[(TIMERS.indexOf(sleep) + 1) % TIMERS.length]!)}
-                aria-label="Timer para parar"
-                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.12] px-2.5"
-              >
-                <Timer className="h-[15px] w-[15px]" />{" "}
-                {sleep === "off" ? "Timer" : sleep === "chapter" ? "Fim do cap." : `${sleep} min`}
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.12] px-2.5"
-              >
-                <TextIcon className="h-[15px] w-[15px]" /> Texto
-              </button>
+              <div className="mt-1.5 flex items-center justify-center gap-[34px]">
+                <button
+                  type="button"
+                  aria-label="Voltar 15 segundos"
+                  onClick={() => jump(-15)}
+                  className="press"
+                >
+                  <RotateCcw className="h-[30px] w-[30px]" strokeWidth={1.8} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={playing ? "Pausar" : "Ouvir"}
+                  onClick={() => (playing ? pause() : play())}
+                  disabled={!supported || !choice}
+                  className="press relative grid h-[74px] w-[74px] place-items-center rounded-full disabled:opacity-50"
+                  style={{ background: pal.fg, color: pal.bg }}
+                >
+                  {loading && (
+                    <span
+                      aria-hidden
+                      className="absolute inset-[-5px] animate-spin rounded-full border-[3px] border-transparent"
+                      style={{ borderTopColor: pal.fg }}
+                    />
+                  )}
+                  {playing ? (
+                    <Pause className="h-[32px] w-[32px]" fill="currentColor" />
+                  ) : (
+                    <Play className="ml-1 h-[32px] w-[32px]" fill="currentColor" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Avançar 15 segundos"
+                  onClick={() => jump(15)}
+                  className="press"
+                >
+                  <RotateCw className="h-[30px] w-[30px]" strokeWidth={1.8} />
+                </button>
+              </div>
+
+              <AnimatePresence initial={false}>
+                {busy && natural && (
+                  <motion.p
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden text-center text-[12px] font-medium opacity-75"
+                  >
+                    <span className="mt-2 inline-block">
+                      Muita gente ouvindo agora — a voz do aparelho segue por instantes e a{" "}
+                      {voiceName} volta sozinha.
+                    </span>
+                  </motion.p>
+                )}
+              </AnimatePresence>
+
+              <div className="mt-3.5 flex justify-between gap-1.5 text-[12.5px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length]!)}
+                  aria-label="Velocidade"
+                  className="press inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.12] px-2.5"
+                >
+                  <Gauge className="h-[15px] w-[15px]" />{" "}
+                  {(Number.isInteger(rate) ? rate.toFixed(1) : String(rate)).replace(".", ",")}×
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(true)}
+                  aria-label="Escolher voz"
+                  className="press inline-flex h-9 min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.12] px-2.5"
+                >
+                  {natural ? (
+                    <Sparkles className="h-[15px] w-[15px] shrink-0" />
+                  ) : (
+                    <MicVocal className="h-[15px] w-[15px] shrink-0" />
+                  )}{" "}
+                  <span className="truncate">{voiceName}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSleep(TIMERS[(TIMERS.indexOf(sleep) + 1) % TIMERS.length]!)}
+                  aria-label="Timer para parar"
+                  className="press inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.12] px-2.5"
+                >
+                  <Timer className="h-[15px] w-[15px]" />{" "}
+                  {sleep === "off" ? "Timer" : sleep === "chapter" ? "Fim do cap." : `${sleep} min`}
+                </button>
+                <button
+                  type="button"
+                  onClick={switchView}
+                  aria-pressed={reading}
+                  className="press inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5"
+                  style={
+                    reading
+                      ? { background: pal.fg, color: pal.bg }
+                      : { background: "rgb(255 255 255 / .12)" }
+                  }
+                >
+                  <BookOpenText className="h-[15px] w-[15px]" /> Ler junto
+                </button>
+              </div>
             </div>
           </div>
 
@@ -781,6 +1092,168 @@ export function ListenMode({
     </AnimatePresence>
   );
 }
+
+/**
+ * The chapter as text that follows the voice: the passage being read is
+ * highlighted and fills in word by word, and the page scrolls to keep it
+ * in view. Scrolling by hand pauses the following until "Seguir narração".
+ */
+function ReadAlong({
+  byPara,
+  sentences,
+  pos,
+  accent,
+  large,
+  onPick,
+}: {
+  byPara: number[][];
+  sentences: Sentence[];
+  pos: Pos;
+  accent: string;
+  large: boolean;
+  onPick: (s: number) => void;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [follow, setFollow] = useState(true);
+  const first = useRef(true);
+  const curPara = sentences[pos.s]?.para ?? 0;
+
+  const center = useCallback(
+    (smooth: boolean) => {
+      const box = boxRef.current;
+      const el = box?.querySelector<HTMLElement>("[data-current]");
+      if (!box || !el) return;
+      const top = el.offsetTop - box.clientHeight * (large ? 0.3 : 0.18);
+      box.scrollTo({ top: Math.max(0, top), behavior: smooth ? "smooth" : "instant" });
+    },
+    [large],
+  );
+
+  useLayoutEffect(() => {
+    if (!follow) return;
+    center(!first.current);
+    first.current = false;
+  }, [pos.s, follow, center]);
+  // Re-centre when the layout changes (Capa ↔ Ler junto).
+  useLayoutEffect(() => {
+    const t = setTimeout(() => follow && center(false), 320);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [large]);
+
+  const pick = useCallback(
+    (s: number) => {
+      setFollow(true);
+      onPick(s);
+    },
+    [onPick],
+  );
+
+  return (
+    <div className="relative mt-3 min-h-[96px] flex-1">
+      <div
+        ref={boxRef}
+        onTouchMove={() => setFollow(false)}
+        onWheel={() => setFollow(false)}
+        className="relative h-full overflow-y-auto overscroll-contain px-1 [scrollbar-width:none] [mask-image:linear-gradient(transparent,#000_9%,#000_88%,transparent)]"
+        style={{ fontFamily: '"Literata Variable", serif' }}
+      >
+        <div
+          className={`pb-[45%] pt-[8%] ${
+            large
+              ? "text-[clamp(18px,2.6dvh,21px)] leading-[1.62]"
+              : "text-[clamp(16.5px,2.3dvh,19px)] leading-[1.55]"
+          }`}
+        >
+          {byPara.map((idxs, p) =>
+            idxs.length ? (
+              <Para
+                key={p}
+                idxs={idxs}
+                sentences={sentences}
+                state={p < curPara ? "past" : p > curPara ? "next" : "now"}
+                active={p === curPara ? pos.s : -1}
+                ch={p === curPara ? pos.ch : 0}
+                accent={accent}
+                onPick={pick}
+              />
+            ) : null,
+          )}
+        </div>
+      </div>
+      <AnimatePresence>
+        {!follow && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            onClick={() => {
+              setFollow(true);
+              center(true);
+            }}
+            className="press absolute bottom-2 left-1/2 inline-flex h-9 -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-black/30 px-3.5 text-[12.5px] font-semibold text-white backdrop-blur-md"
+          >
+            <LocateFixed className="h-4 w-4" /> Seguir narração
+          </motion.button>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+const Para = memo(function Para({
+  idxs,
+  sentences,
+  state,
+  active,
+  ch,
+  accent,
+  onPick,
+}: {
+  idxs: number[];
+  sentences: Sentence[];
+  state: "past" | "now" | "next";
+  active: number;
+  ch: number;
+  accent: string;
+  onPick: (s: number) => void;
+}) {
+  return (
+    <p
+      className="mb-[0.9em] transition-opacity duration-500"
+      style={{ opacity: state === "past" ? 0.5 : state === "next" ? 0.86 : 1 }}
+    >
+      {idxs.map((i) => {
+        const text = sentences[i]!.text;
+        if (i !== active)
+          return (
+            <span
+              key={i}
+              onClick={() => onPick(i)}
+              className="cursor-pointer"
+              style={{ opacity: state === "now" && i < active ? 0.55 : 1 }}
+            >
+              {text}{" "}
+            </span>
+          );
+        return (
+          <span key={i}>
+            <span
+              data-current=""
+              onClick={() => onPick(i)}
+              className="cursor-pointer rounded-[6px] px-[3px] py-[1px] [box-decoration-break:clone] [-webkit-box-decoration-break:clone]"
+              style={{ background: `color-mix(in oklab, ${accent} 30%, transparent)` }}
+            >
+              <span>{text.slice(0, ch)}</span>
+              <span style={{ opacity: 0.62 }}>{text.slice(ch)}</span>
+            </span>{" "}
+          </span>
+        );
+      })}
+    </p>
+  );
+});
 
 function VoiceRow({
   label,
