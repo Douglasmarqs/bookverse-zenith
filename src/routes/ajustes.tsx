@@ -54,15 +54,17 @@ export const Route = createFileRoute("/ajustes")({
 });
 
 function GuardedAjustesPage() {
-  const { state, user } = useRequireAuth();
+  const { state, user, waited } = useRequireAuth();
   if (state !== "authenticated" || !user) {
     return (
-      <div className="grid min-h-[calc(100vh-8rem)] place-items-center">
+      <div className="fade-late grid min-h-[calc(100vh-8rem)] place-items-center">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-gold/30 border-t-gold" />
       </div>
     );
   }
-  return <AjustesPage user={user} />;
+  const page = <AjustesPage user={user} />;
+  // After a cold start's spinner the content fades in instead of popping.
+  return waited ? <div className="page-enter">{page}</div> : page;
 }
 
 function formatMemberSince(createdAt: unknown): string | null {

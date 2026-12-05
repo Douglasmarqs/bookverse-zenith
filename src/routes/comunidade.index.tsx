@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Flame, MessagesSquare, PenLine, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 
 import { BookArt } from "@/components/book-art";
@@ -31,10 +31,10 @@ export const Route = createFileRoute("/comunidade/")({
 });
 
 function GuardedCommunity() {
-  const { state, user } = useRequireAuth();
+  const { state, user, waited } = useRequireAuth();
   if (state !== "authenticated" || !user) {
     return (
-      <div className="mx-auto grid min-h-[calc(100vh-8rem)] max-w-md place-items-center px-6 text-center">
+      <div className="fade-late mx-auto grid min-h-[calc(100vh-8rem)] max-w-md place-items-center px-6 text-center">
         <div>
           <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-gold/30 border-t-gold" />
           <p className="mt-4 text-sm text-muted-foreground">
@@ -44,7 +44,9 @@ function GuardedCommunity() {
       </div>
     );
   }
-  return <CommunityPage user={user} />;
+  const page = <CommunityPage user={user} />;
+  // After a cold start's spinner the content fades in instead of popping.
+  return waited ? <div className="page-enter">{page}</div> : page;
 }
 
 const TABS: [Tab, string][] = [
@@ -79,11 +81,28 @@ function CommunityPage({ user }: { user: User }) {
   const liked = useLiked(tab === "alta" ? null : list, user.uid);
   const readers = useMemo(() => new Set((feed ?? []).map((p) => p.uid)).size, [feed]);
 
+  // One "Escrever": the hero's. The floating pen only shows up once the
+  // hero has scrolled away, so the two are never on screen together.
+  const heroRef = useRef<HTMLElement>(null);
+  const [heroGone, setHeroGone] = useState(false);
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setHeroGone(!e.isIntersecting), {
+      rootMargin: "-64px 0px 0px 0px",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   return (
     <div className="mx-auto max-w-xl px-4 pb-40 lg:pb-16">
       <TopBar title="Comunidade" fallback="/perfil" />
 
-      <section className="relative mt-2 overflow-hidden rounded-[28px] bg-gold px-5 pb-5 pt-4 text-white">
+      <section
+        ref={heroRef}
+        className="relative mt-2 overflow-hidden rounded-[28px] bg-gold px-5 pb-5 pt-4 text-white"
+      >
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-[0.14em] text-white/85">
@@ -161,7 +180,7 @@ function CommunityPage({ user }: { user: User }) {
           ) : list === null ? (
             <Skeleton />
           ) : list.length === 0 ? (
-            <Empty recs={tab === "recomendacoes"} onWrite={() => setComposer(true)} />
+            <Empty recs={tab === "recomendacoes"} />
           ) : (
             <ul className="space-y-3">
               {list.map((p) => (
@@ -179,15 +198,24 @@ function CommunityPage({ user }: { user: User }) {
         </motion.div>
       </AnimatePresence>
 
-      {/* Quick "Escrever", above the dock on phones. */}
-      <button
-        type="button"
-        onClick={() => setComposer(true)}
-        aria-label="Escrever na comunidade"
-        className="press fixed bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+84px)] right-4 z-[41] grid h-14 w-14 place-items-center rounded-full bg-foreground text-background shadow-[0_14px_30px_-10px_rgba(0,0,0,.45)] lg:hidden"
-      >
-        <PenLine className="h-[22px] w-[22px]" />
-      </button>
+      {/* Quick "Escrever" above the dock on phones, once the hero's is gone. */}
+      <AnimatePresence>
+        {heroGone && !composer && (
+          <motion.button
+            key="fab"
+            type="button"
+            onClick={() => setComposer(true)}
+            aria-label="Escrever na comunidade"
+            initial={{ opacity: 0, scale: 0.6, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.6, y: 12 }}
+            transition={{ type: "spring", stiffness: 420, damping: 30 }}
+            className="press fixed bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+84px)] right-4 z-[41] grid h-14 w-14 place-items-center rounded-full bg-foreground text-background shadow-[0_14px_30px_-10px_rgba(0,0,0,.45)] lg:hidden"
+          >
+            <PenLine className="h-[22px] w-[22px]" />
+          </motion.button>
+        )}
+      </AnimatePresence>
 
       <ComposerSheet
         open={composer}
@@ -209,7 +237,7 @@ function Skeleton() {
   );
 }
 
-function Empty({ recs, onWrite }: { recs: boolean; onWrite: () => void }) {
+function Empty({ recs }: { recs: boolean }) {
   return (
     <div className="surface-card grid place-items-center rounded-[24px] px-6 py-8 text-center">
       <LumiMascot size={72} />
@@ -218,12 +246,9 @@ function Empty({ recs, onWrite }: { recs: boolean; onWrite: () => void }) {
       </p>
       <p className="mt-1 max-w-xs text-[13.5px] text-muted-foreground">
         {recs
-          ? "Indique um livro para quem gostou de outro: “se gostou de Dom Casmurro, leia…”."
-          : "Comente o livro que está lendo, faça uma pergunta ou compartilhe um trecho."}
+          ? "Toque em Escrever, lá em cima, e indique um livro: “se gostou de Dom Casmurro, leia…”."
+          : "Toque em Escrever, lá em cima, para comentar o livro que está lendo, perguntar ou compartilhar um trecho."}
       </p>
-      <button type="button" onClick={onWrite} className="btn-primary mt-4 h-11 px-6 text-[14px]">
-        {recs ? "Recomendar um livro" : "Escrever"}
-      </button>
     </div>
   );
 }

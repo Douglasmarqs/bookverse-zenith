@@ -722,19 +722,74 @@
   transform: translate3d(28px, 0, 0);
 }
 
-/* Route-level entrance, applied to <main> content on each navigation. */
-@keyframes page-enter {
+/* Route-level entrance, applied to <main> content on each navigation.
+   The page fades in fully (no half-transparent "pop") while it settles a
+   few pixels, and its first blocks follow in a short cascade so the screen
+   assembles itself instead of appearing all at once. Opacity finishes well
+   before the movement, so content is readable almost immediately. */
+@keyframes page-fade {
   from {
-    opacity: 0.8;
-    transform: translate3d(0, 10px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    opacity: 0;
   }
 }
+@keyframes page-rise {
+  from {
+    transform: translate3d(0, 14px, 0);
+  }
+}
+@keyframes block-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+}
+/* Fill mode is "backwards" on purpose: once the entrance ends nothing stays
+   applied. A filled transform animation makes the page a containing block,
+   and fixed buttons inside it (the community's pen) would stick to the
+   page's end instead of the screen. */
 @utility page-enter {
-  animation: page-enter 300ms var(--ease-out-expo) both;
+  animation:
+    page-fade 260ms cubic-bezier(0.33, 1, 0.68, 1) backwards,
+    page-rise 560ms var(--ease-out-expo) backwards;
+}
+/* The cascade: the page's top-level blocks. Elements animated by Motion
+   or <Reveal> (they carry inline styles / .reveal) keep their own entrance;
+   in the base layer so any element with its own animation (skeleton pulse,
+   spinners…) keeps it. */
+@layer base {
+  .page-enter > * > :not(.reveal, [style], script, style) {
+    animation: block-rise 520ms var(--ease-out-expo) backwards;
+    animation-delay: 240ms;
+  }
+  .page-enter > * > :nth-child(1) {
+    animation-delay: 0ms;
+  }
+  .page-enter > * > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .page-enter > * > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .page-enter > * > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .page-enter > * > :nth-child(5) {
+    animation-delay: 160ms;
+  }
+  .page-enter > * > :nth-child(6) {
+    animation-delay: 200ms;
+  }
+}
+
+/* Loading spinners wait a beat before showing: a fast load never flashes
+   one, a slow one still gets feedback. */
+@keyframes fade-late {
+  from {
+    opacity: 0;
+  }
+}
+@utility fade-late {
+  animation: fade-late 300ms ease-out 220ms both;
 }
 
 /* Infinite cover marquee. Content is duplicated so -50% loops seamlessly. */
@@ -1115,6 +1170,11 @@
   .reveal {
     opacity: 1 !important;
     transform: none !important;
+  }
+
+  .page-enter,
+  .page-enter > * > * {
+    animation-delay: 0ms !important;
   }
 
   ::view-transition-old(root),

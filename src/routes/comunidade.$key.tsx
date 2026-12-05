@@ -49,10 +49,10 @@ export const Route = createFileRoute("/comunidade/$key")({
 });
 
 function GuardedWork() {
-  const { state, user } = useRequireAuth();
+  const { state, user, waited } = useRequireAuth();
   if (state !== "authenticated" || !user) {
     return (
-      <div className="mx-auto grid min-h-[calc(100vh-8rem)] max-w-md place-items-center px-6 text-center">
+      <div className="fade-late mx-auto grid min-h-[calc(100vh-8rem)] max-w-md place-items-center px-6 text-center">
         <div>
           <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-gold/30 border-t-gold" />
           <p className="mt-4 text-sm text-muted-foreground">
@@ -62,7 +62,9 @@ function GuardedWork() {
       </div>
     );
   }
-  return <WorkPage user={user} />;
+  const page = <WorkPage user={user} />;
+  // After a cold start's spinner the content fades in instead of popping.
+  return waited ? <div className="page-enter">{page}</div> : page;
 }
 
 function WorkPage({ user }: { user: User }) {
@@ -235,15 +237,9 @@ function WorkPage({ user }: { user: User }) {
             <LumiMascot size={72} />
             <p className="mt-3 font-display text-[20px]">Ninguém falou deste livro ainda</p>
             <p className="mt-1 max-w-xs text-[13.5px] text-muted-foreground">
-              Seja o primeiro: o que está achando? Uma pergunta, um trecho, uma indicação…
+              Seja o primeiro: toque em Escrever, lá em cima, e conte o que está achando — uma
+              pergunta, um trecho, uma indicação…
             </p>
-            <button
-              type="button"
-              onClick={() => setComposer(true)}
-              className="btn-primary mt-4 h-11 px-6 text-[14px]"
-            >
-              Começar a conversa
-            </button>
           </div>
         ) : (
           <ul className="space-y-3">

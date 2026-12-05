@@ -175,6 +175,16 @@ export function ensureUserOrThrow(): Promise<User> {
 }
 
 /** Subscribe to auth state changes. */
+/**
+ * The signed-in (non-anonymous) user Firebase already knows about, or null
+ * while auth is still restoring the session. Lets guarded pages render
+ * their content on the first frame instead of flashing a spinner.
+ */
+export function knownSignedInUser(): User | null {
+  const u = getFirebase()?.auth.currentUser ?? null;
+  return u && !u.isAnonymous ? u : null;
+}
+
 export function subscribeAuth(cb: (user: User | null) => void): () => void {
   const fb = getFirebase();
   if (!fb) {
