@@ -9,6 +9,10 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    // Jump to the new page's position at once. With html's smooth scrolling
+    // a new page used to open at the old page's offset and glide to the top
+    // while it faded in, which read as the screen being dragged.
+    scrollRestorationBehavior: "instant",
     // Page changes animate inside the app (see .page-enter): the browser's
     // View Transitions blinked and hid the fixed tab bar on some phones.
     defaultViewTransition: false,

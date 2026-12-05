@@ -10,7 +10,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/bricolage-grotesque/wght.css";
@@ -197,6 +197,29 @@ function RootComponent() {
   // without the app's navigation chrome.
   const isReaderRoute =
     pathname.startsWith("/reader/") || pathname === "/bem-vindo" || pathname === "/auth";
+
+  // A new page starts at the top before its first frame is painted. The
+  // router's own reset runs a moment after render, so for ~70ms the new
+  // page showed at the old page's scroll offset and then jumped. Back and
+  // forward (popstate) are left to the router, which restores the position.
+  const fromHistory = useRef(false);
+  const firstPath = useRef(true);
+  useEffect(() => {
+    const onPop = () => (fromHistory.current = true);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useLayoutEffect(() => {
+    if (firstPath.current) {
+      firstPath.current = false;
+      return;
+    }
+    if (fromHistory.current) {
+      fromHistory.current = false;
+      return;
+    }
+    if (!window.location.hash) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [pathname]);
 
   // Page transitions are cosmetic: when the browser skips or aborts one
   // (rapid navigation, rotating the phone), don't surface it as an error.

@@ -15,10 +15,10 @@ export const Route = createFileRoute("/indicacoes")({
 });
 
 function GuardedSharesPage() {
-  const { state, user } = useRequireAuth();
+  const { state, user, waited } = useRequireAuth();
   if (state !== "authenticated" || !user) {
     return (
-      <div className="mx-auto grid min-h-[calc(100vh-8rem)] max-w-md place-items-center px-6 text-center">
+      <div className="fade-late mx-auto grid min-h-[calc(100vh-8rem)] max-w-md place-items-center px-6 text-center">
         <div>
           <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-gold/30 border-t-gold" />
           <p className="mt-4 text-sm text-muted-foreground">
@@ -28,7 +28,9 @@ function GuardedSharesPage() {
       </div>
     );
   }
-  return <SharesPage uid={user.uid} />;
+  const page = <SharesPage uid={user.uid} />;
+  // After a cold start's spinner the content fades in instead of popping.
+  return waited ? <div className="page-enter">{page}</div> : page;
 }
 
 function ago(ms: number) {

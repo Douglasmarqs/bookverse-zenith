@@ -5,11 +5,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import type { User } from "firebase/auth";
-import { subscribeAuth } from "@/lib/firebase";
+import { knownSignedInUser, subscribeAuth } from "@/lib/firebase";
 
 export type AuthGuardState = "loading" | "authenticated" | "unauthenticated";
 
-export function useRequireAuth(): { state: AuthGuardState; user: User | null } {
+export function useRequireAuth(): {
+  state: AuthGuardState;
+  user: User | null;
+  /** The page had to wait for auth (cold start): give its content an entrance. */
+  waited: boolean;
+} {
   const navigate = useNavigate();
   const href = useRouterState({ select: (s) => s.location.href });
   // The page that asked for sign-in, captured once. Reading it through a ref
@@ -18,8 +23,10 @@ export function useRequireAuth(): { state: AuthGuardState; user: User | null } {
   // `?redirect=/auth?redirect=…` dozens of times.
   const originRef = useRef(href);
   const redirectedRef = useRef(false);
-  const [state, setState] = useState<AuthGuardState>("loading");
-  const [user, setUser] = useState<User | null>(null);
+  // Moving between pages the session is already known: start authenticated
+  // so the page appears with its entrance instead of spinner → content.
+  const [user, setUser] = useState<User | null>(knownSignedInUser);
+  const [state, setState] = useState<AuthGuardState>(() => (user ? "authenticated" : "loading"));
 
   useEffect(() => {
     const unsub = subscribeAuth((u) => {
@@ -40,5 +47,6 @@ export function useRequireAuth(): { state: AuthGuardState; user: User | null } {
     return unsub;
   }, [navigate]);
 
-  return { state, user };
+  const waited = useRef(state === "loading").current;
+  return { state, user, waited };
 }
