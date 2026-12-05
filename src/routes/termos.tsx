@@ -42,8 +42,8 @@ function TermsPage() {
           <p>Ao usar o BookVerse, você concorda em não:</p>
           <ul className="list-disc space-y-2 pl-5">
             <li>
-              publicar em resenhas, indicações ou comentários conteúdo ilegal, ofensivo, com
-              assédio, discurso de ódio, spam ou dados pessoais de terceiros;
+              publicar em resenhas, indicações, na comunidade ou em comentários conteúdo ilegal,
+              ofensivo, com assédio, discurso de ódio, spam ou dados pessoais de terceiros;
             </li>
             <li>se passar por outra pessoa;</li>
             <li>
@@ -58,11 +58,16 @@ function TermsPage() {
           </p>
         </Section>
 
-        <Section title="Indicações e comentários">
+        <Section title="Comunidade, indicações e comentários">
           <p>
             O link de uma indicação funciona como um convite: quem o recebe e está logado pode
             entrar na conversa. Compartilhe só com quem você quer. Você é responsável pelo que
             escreve, e cada pessoa pode apagar os próprios comentários.
+          </p>
+          <p>
+            Na comunidade, as conversas são abertas a quem tem conta. Não publique trechos longos de
+            livros protegidos por direitos autorais — prefira citações curtas e marque spoilers.
+            Publicações denunciadas podem ser revisadas e removidas.
           </p>
         </Section>
 

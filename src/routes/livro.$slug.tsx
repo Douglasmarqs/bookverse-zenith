@@ -18,6 +18,7 @@ import type { User } from "firebase/auth";
 
 import { BookArt } from "@/components/book-art";
 import { BookReviews } from "@/components/book-reviews";
+import { BookConversation } from "@/components/community/book-conversation";
 import { LumiAskBar } from "@/components/lumi-ask-bar";
 import { LangTag } from "@/components/lang-tag";
 import { ShareBookSheet } from "@/components/share-book-sheet";
@@ -34,7 +35,7 @@ import {
   type CatalogSource,
 } from "@/lib/catalog";
 import { norm } from "@/lib/catalog-shared";
-import { COLLECTIONS } from "@/lib/collections";
+import { COLLECTIONS, curatedBook, pinnedCopy } from "@/lib/collections";
 import { LUMI_PICKS } from "@/lib/editorial";
 import { bookPalette } from "@/lib/faux-books";
 import { subscribeAuth } from "@/lib/firebase";
@@ -124,7 +125,12 @@ function BookPage() {
   const fromSlug = useMemo(() => (search.title ? null : resolveSlug(slug)), [search.title, slug]);
   const title = search.title || fromSlug?.title || "Livro";
   const author = search.author ?? fromSlug?.author ?? "";
-  const { source, id, cover } = search;
+  const { cover } = search;
+  // Curated books open the copy we checked, even from a bare slug link.
+  const curated = useMemo(() => curatedBook(title, author || undefined), [title, author]);
+  const pin = !(search.source && search.id) && curated ? pinnedCopy(curated) : null;
+  const source = search.source ?? pin?.source;
+  const id = search.id ?? pin?.id;
   const navigate = useNavigate();
   const router = useRouter();
   const [meta, setMeta] = useState<BookMeta | null | undefined>(undefined);
@@ -139,9 +145,9 @@ function BookPage() {
           cover: cover ?? null,
           readerId: source === "gutenberg" ? `gutenberg-${id}` : null,
           language:
-            source === "gutenberg"
-              ? (LUMI_PICKS.find((p) => String(p.gutenbergId) === id)?.lang ?? null)
-              : null,
+            (source === "gutenberg"
+              ? LUMI_PICKS.find((p) => String(p.gutenbergId) === id)?.lang
+              : undefined) ?? (curated && `${source}:${id}` === curated.src ? curated.lang : null),
         }
       : undefined,
   );
@@ -149,7 +155,7 @@ function BookPage() {
   const [user, setUser] = useState<User | null>(null);
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
-  const [tab, setTab] = useState<"sobre" | "fontes" | "avaliacoes">("sobre");
+  const [tab, setTab] = useState<"sobre" | "fontes" | "avaliacoes" | "conversa">("sobre");
   const [expanded, setExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
   const downloads = useDownloads();
@@ -466,6 +472,7 @@ function BookPage() {
               ["sobre", "Sobre"],
               ["fontes", `Fontes${others.length ? ` · ${others.length}` : ""}`],
               ["avaliacoes", "Avaliações"],
+              ["conversa", "Conversa"],
             ] as const
           ).map(([k, l]) => (
             <button
@@ -609,6 +616,17 @@ function BookPage() {
         {tab === "avaliacoes" && (
           <div className="px-4 pt-2">
             <BookReviews bookId={bookId} user={user} />
+          </div>
+        )}
+
+        {tab === "conversa" && (
+          <div className="px-4 pt-2">
+            <BookConversation
+              user={user}
+              title={title}
+              author={author || meta?.author || ""}
+              cover={realCover}
+            />
           </div>
         )}
       </div>

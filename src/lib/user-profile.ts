@@ -365,6 +365,9 @@ export async function deleteUserData(uid: string): Promise<void> {
   await deleteDoc(doc(fb.db, "pushReminders", uid)).catch(() => {});
   // Indicações: comentários, participação e as criadas por esta conta.
   await import("./shares").then((m) => m.forgetMeInShares(uid)).catch(() => {});
+  // Comunidade: publicações e respostas desta conta.
+  await import("./community").then((m) => m.forgetMeInCommunity(uid)).catch(() => {});
+  await deleteCollection(`users/${uid}/communityReplies`);
   try {
     await deleteDoc(doc(fb.db, "users", uid));
   } catch (err) {

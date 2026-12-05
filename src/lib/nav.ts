@@ -5,6 +5,7 @@ import {
   HardDriveDownload,
   House,
   LibraryBig,
+  MessagesSquare,
   Settings,
   Trophy,
   type LucideIcon,
@@ -31,14 +32,14 @@ export const MEMBER_NAV: {
     label: "Você",
     to: "/perfil",
     icon: CircleUserRound,
-    also: ["/metas", "/desafios", "/ranking", "/diario"],
+    also: ["/metas", "/desafios", "/ranking", "/diario", "/comunidade", "/indicacoes"],
   },
 ];
 
 /** Desktop sidebar: the four tabs plus Desafios, with room to breathe. */
 export const DESKTOP_NAV: {
   label: string;
-  to: "/" | "/descobrir" | "/biblioteca" | "/perfil" | "/desafios";
+  to: "/" | "/descobrir" | "/biblioteca" | "/perfil" | "/desafios" | "/comunidade";
   icon: LucideIcon;
   also?: string[];
 }[] = [
@@ -47,6 +48,7 @@ export const DESKTOP_NAV: {
   { label: "Biblioteca", to: "/biblioteca", icon: LibraryBig },
   { label: "Você", to: "/perfil", icon: CircleUserRound, also: ["/metas", "/diario"] },
   { label: "Desafios", to: "/desafios", icon: Trophy, also: ["/ranking"] },
+  { label: "Comunidade", to: "/comunidade", icon: MessagesSquare, also: ["/indicacao"] },
 ];
 
 /** Secondary destinations, quieter, under the main ones. */

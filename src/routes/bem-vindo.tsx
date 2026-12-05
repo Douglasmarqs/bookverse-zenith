@@ -232,7 +232,7 @@ function Onboarding() {
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-white/80 text-[#131313]">
                         <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
                       </span>
-                      <span className="min-w-0 text-[15px] font-semibold leading-tight text-[#131313]">
+                      <span className="min-w-0 text-[15px] font-semibold leading-tight text-[#131313] dark:text-foreground">
                         {t.label}
                       </span>
                       <AnimatePresence>

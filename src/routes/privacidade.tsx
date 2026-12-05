@@ -72,6 +72,12 @@ function PrivacyPage() {
               leem a conversa. Você pode sair dela ou apagar seus comentários a qualquer momento.
               Quem indicou pode apagar a indicação inteira.
             </li>
+            <li>
+              <b className="text-foreground">Comunidade:</b> suas publicações e respostas aparecem
+              com seu nome e foto para leitores logados, junto do livro e, se você escolher, do
+              formato e do quanto já leu. Você apaga as suas quando quiser; quem publicou pode
+              apagar respostas na própria publicação. Denúncias ficam guardadas para moderação.
+            </li>
           </ul>
           <p>Biblioteca, progresso, anotações, diário e arquivos nunca são públicos.</p>
         </Section>
@@ -137,8 +143,8 @@ function PrivacyPage() {
             Você pode ver e corrigir seus dados no app (Ajustes → Editar perfil) e excluir tudo em
             Ajustes → Excluir minha conta. A exclusão apaga perfil, biblioteca, progresso,
             anotações, diário, metas, conversas com a Lumi, resenhas, arquivos, lembretes, seus
-            comentários e as indicações que você criou. Também tira você das conversas de que
-            participa. Para outros pedidos, use{" "}
+            comentários, suas publicações e respostas na comunidade e as indicações que você criou.
+            Também tira você das conversas de que participa. Para outros pedidos, use{" "}
             <Link to="/contato" className="text-gold underline-offset-2 hover:underline">
               Fale com a gente
             </Link>

@@ -6,6 +6,7 @@ import {
   Download,
   Flame,
   MessageCircleHeart,
+  MessagesSquare,
   NotebookPen,
   Settings,
   Smartphone,
@@ -304,6 +305,13 @@ function MemberVoce({ user }: { user: User }) {
               hint="suas notas e trechos"
             />
             <Row
+              to="/comunidade"
+              icon={MessagesSquare}
+              tint="var(--mint)"
+              label="Comunidade"
+              hint="conversas sobre livros entre leitores"
+            />
+            <Row
               to="/indicacoes"
               icon={MessageCircleHeart}
               tint="var(--peach)"
@@ -579,7 +587,14 @@ function Row({
   hint,
   last,
 }: {
-  to: "/desafios" | "/diario" | "/ranking" | "/downloads" | "/ajustes" | "/indicacoes";
+  to:
+    | "/desafios"
+    | "/diario"
+    | "/ranking"
+    | "/downloads"
+    | "/ajustes"
+    | "/indicacoes"
+    | "/comunidade";
   icon: typeof Trophy;
   tint: string;
   label: string;
@@ -590,7 +605,7 @@ function Row({
     <li className={last ? "" : "border-b border-border"}>
       <Link to={to} className="press flex items-center gap-3.5 py-3">
         <span
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] text-[#131313]"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] text-[#131313] dark:text-foreground"
           style={{ background: tint }}
         >
           <Icon className="h-[19px] w-[19px]" strokeWidth={2} />

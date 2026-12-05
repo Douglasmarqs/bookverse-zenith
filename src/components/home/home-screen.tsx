@@ -44,6 +44,7 @@ import {
 } from "@/lib/reader-store";
 import { useRitual } from "@/lib/ritual";
 import { subscribeUserProfile, type UserProfile } from "@/lib/user-profile";
+import { CommunityTeaser } from "@/components/community/home-teaser";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -447,6 +448,8 @@ export function HomeScreen({ user }: { user: User | null }) {
             ))}
           </Rail>
         )}
+
+        {!guest && <CommunityTeaser delay={0.26} />}
       </Deferred>
     </div>
   );
@@ -470,7 +473,7 @@ function WeekRow({
               ? "bg-gold text-white"
               : d.today
                 ? "bg-accent-soft text-gold"
-                : "bg-secondary text-faint"
+                : "bg-secondary text-muted-foreground"
           }`}
         >
           {d.label}
