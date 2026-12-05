@@ -146,8 +146,7 @@ function BookPage() {
           language:
             (source === "gutenberg"
               ? LUMI_PICKS.find((p) => String(p.gutenbergId) === id)?.lang
-              : undefined) ??
-            (curated && `${source}:${id}` === curated.src ? curated.lang : null),
+              : undefined) ?? (curated && `${source}:${id}` === curated.src ? curated.lang : null),
         }
       : undefined,
   );
