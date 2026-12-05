@@ -34,7 +34,7 @@ import {
   type CatalogSource,
 } from "@/lib/catalog";
 import { norm } from "@/lib/catalog-shared";
-import { COLLECTIONS } from "@/lib/collections";
+import { COLLECTIONS, curatedBook, pinnedCopy } from "@/lib/collections";
 import { LUMI_PICKS } from "@/lib/editorial";
 import { bookPalette } from "@/lib/faux-books";
 import { subscribeAuth } from "@/lib/firebase";
@@ -124,7 +124,12 @@ function BookPage() {
   const fromSlug = useMemo(() => (search.title ? null : resolveSlug(slug)), [search.title, slug]);
   const title = search.title || fromSlug?.title || "Livro";
   const author = search.author ?? fromSlug?.author ?? "";
-  const { source, id, cover } = search;
+  const { cover } = search;
+  // Curated books open the copy we checked, even from a bare slug link.
+  const curated = useMemo(() => curatedBook(title, author || undefined), [title, author]);
+  const pin = !(search.source && search.id) && curated ? pinnedCopy(curated) : null;
+  const source = search.source ?? pin?.source;
+  const id = search.id ?? pin?.id;
   const navigate = useNavigate();
   const router = useRouter();
   const [meta, setMeta] = useState<BookMeta | null | undefined>(undefined);
@@ -139,9 +144,10 @@ function BookPage() {
           cover: cover ?? null,
           readerId: source === "gutenberg" ? `gutenberg-${id}` : null,
           language:
-            source === "gutenberg"
-              ? (LUMI_PICKS.find((p) => String(p.gutenbergId) === id)?.lang ?? null)
-              : null,
+            (source === "gutenberg"
+              ? LUMI_PICKS.find((p) => String(p.gutenbergId) === id)?.lang
+              : undefined) ??
+            (curated && `${source}:${id}` === curated.src ? curated.lang : null),
         }
       : undefined,
   );

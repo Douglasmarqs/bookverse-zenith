@@ -10,13 +10,19 @@ import {
   ExternalLink,
   Feather,
   Heart,
+  Coffee,
+  Crown,
+  Ghost,
   Landmark,
+  Lightbulb,
   Loader2,
   Map as MapIcon,
   Mic,
   Moon,
+  Rocket,
   Search,
   SlidersHorizontal,
+  Snowflake,
   Square,
   X,
 } from "lucide-react";
@@ -36,7 +42,7 @@ import {
   type CatalogBook,
   type CatalogSource,
 } from "@/lib/catalog";
-import { COLLECTIONS, collectionById, type Collection } from "@/lib/collections";
+import { COLLECTIONS, collectionById, pinnedCopy, type Collection } from "@/lib/collections";
 import { picksFor } from "@/lib/editorial";
 import { afterPaint, coverIn, flyToLibrary, playBookOpen } from "@/lib/book-motion";
 import { LumiAskBar } from "@/components/lumi-ask-bar";
@@ -78,8 +84,12 @@ const ICONS = {
   search: Search,
   feather: Feather,
   map: MapIcon,
-  ghost: Moon,
-  sparkles: Feather,
+  ghost: Ghost,
+  crown: Crown,
+  snowflake: Snowflake,
+  rocket: Rocket,
+  lightbulb: Lightbulb,
+  coffee: Coffee,
 };
 
 /** Source badges, as in the approved catalogue screens. */
@@ -256,6 +266,12 @@ function ExploreHome() {
     { label: "Mistério", to: "misterio" },
     { label: "Poesia", to: "poesia" },
     { label: "Aventura", to: "aventura" },
+    { label: "Portugueses", to: "classicos-portugueses" },
+    { label: "Contos", to: "contos" },
+    { label: "Russos", to: "grandes-russos" },
+    { label: "Terror", to: "terror" },
+    { label: "Ficção científica", to: "ficcao-cientifica" },
+    { label: "Filosofia", to: "filosofia" },
   ];
   const trend = useMemo(() => picksFor({ count: 5, shuffle: 3 }), []);
 
@@ -492,7 +508,7 @@ function CollectionView({ collection: c }: { collection: Collection }) {
       </div>
       <div className="mt-6 reveal-flow grid grid-cols-3 gap-x-3.5 gap-y-5 px-[22px] sm:grid-cols-4 lg:grid-cols-6 lg:gap-x-5 lg:px-10">
         {c.books.map((b) => (
-          <Link key={b.title} {...bookHref(b)} className="press min-w-0">
+          <Link key={b.title} {...bookHref({ ...b, ...pinnedCopy(b) })} className="press min-w-0">
             <BookArt title={b.title} author={b.author} live />
             <p className="mt-2 truncate text-[13px] font-semibold">{b.title}</p>
             <p className="truncate text-xs text-faint">
