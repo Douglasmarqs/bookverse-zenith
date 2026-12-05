@@ -21,6 +21,11 @@ const FORMAT_TONE: Record<string, string> = {
   SALVO: "#7a7368",
 };
 
+/** The color of a format's label (EPUB, PDF…). */
+export function formatTone(label: string): string {
+  return FORMAT_TONE[label] ?? FORMAT_TONE.SALVO!;
+}
+
 /** What kind of book this is, from its file on this device or its id. */
 export function bookFormat(b: {
   readerId?: string | null;

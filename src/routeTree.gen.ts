@@ -31,6 +31,8 @@ import { Route as SobreRouteImport } from './routes/sobre'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as ApiLumiRouteImport } from './routes/api/lumi'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
+import { Route as ComunidadeIndexRouteImport } from './routes/comunidade.index'
+import { Route as ComunidadeKeyRouteImport } from './routes/comunidade.$key'
 import { Route as IndicacaoIdRouteImport } from './routes/indicacao.$id'
 import { Route as LivroSlugRouteImport } from './routes/livro.$slug'
 import { Route as ReaderBookIdRouteImport } from './routes/reader.$bookId'
@@ -148,6 +150,16 @@ const ApiTtsRoute = ApiTtsRouteImport.update({
   path: '/api/tts',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ComunidadeIndexRoute = ComunidadeIndexRouteImport.update({
+  id: '/comunidade/',
+  path: '/comunidade/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ComunidadeKeyRoute = ComunidadeKeyRouteImport.update({
+  id: '/comunidade/$key',
+  path: '/comunidade/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndicacaoIdRoute = IndicacaoIdRouteImport.update({
   id: '/indicacao/$id',
   path: '/indicacao/$id',
@@ -202,9 +214,11 @@ export interface FileRoutesByFullPath {
   '/termos': typeof TermosRoute
   '/api/lumi': typeof ApiLumiRoute
   '/api/tts': typeof ApiTtsRoute
+  '/comunidade/$key': typeof ComunidadeKeyRoute
   '/indicacao/$id': typeof IndicacaoIdRoute
   '/livro/$slug': typeof LivroSlugRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
+  '/comunidade/': typeof ComunidadeIndexRoute
   '/api/catalog/download': typeof ApiCatalogDownloadRoute
   '/api/catalog/search': typeof ApiCatalogSearchRoute
   '/api/import/link': typeof ApiImportLinkRoute
@@ -232,9 +246,11 @@ export interface FileRoutesByTo {
   '/termos': typeof TermosRoute
   '/api/lumi': typeof ApiLumiRoute
   '/api/tts': typeof ApiTtsRoute
+  '/comunidade/$key': typeof ComunidadeKeyRoute
   '/indicacao/$id': typeof IndicacaoIdRoute
   '/livro/$slug': typeof LivroSlugRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
+  '/comunidade': typeof ComunidadeIndexRoute
   '/api/catalog/download': typeof ApiCatalogDownloadRoute
   '/api/catalog/search': typeof ApiCatalogSearchRoute
   '/api/import/link': typeof ApiImportLinkRoute
@@ -263,9 +279,11 @@ export interface FileRoutesById {
   '/termos': typeof TermosRoute
   '/api/lumi': typeof ApiLumiRoute
   '/api/tts': typeof ApiTtsRoute
+  '/comunidade/$key': typeof ComunidadeKeyRoute
   '/indicacao/$id': typeof IndicacaoIdRoute
   '/livro/$slug': typeof LivroSlugRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
+  '/comunidade/': typeof ComunidadeIndexRoute
   '/api/catalog/download': typeof ApiCatalogDownloadRoute
   '/api/catalog/search': typeof ApiCatalogSearchRoute
   '/api/import/link': typeof ApiImportLinkRoute
@@ -295,9 +313,11 @@ export interface FileRouteTypes {
     | '/termos'
     | '/api/lumi'
     | '/api/tts'
+    | '/comunidade/$key'
     | '/indicacao/$id'
     | '/livro/$slug'
     | '/reader/$bookId'
+    | '/comunidade/'
     | '/api/catalog/download'
     | '/api/catalog/search'
     | '/api/import/link'
@@ -325,9 +345,11 @@ export interface FileRouteTypes {
     | '/termos'
     | '/api/lumi'
     | '/api/tts'
+    | '/comunidade/$key'
     | '/indicacao/$id'
     | '/livro/$slug'
     | '/reader/$bookId'
+    | '/comunidade'
     | '/api/catalog/download'
     | '/api/catalog/search'
     | '/api/import/link'
@@ -355,9 +377,11 @@ export interface FileRouteTypes {
     | '/termos'
     | '/api/lumi'
     | '/api/tts'
+    | '/comunidade/$key'
     | '/indicacao/$id'
     | '/livro/$slug'
     | '/reader/$bookId'
+    | '/comunidade/'
     | '/api/catalog/download'
     | '/api/catalog/search'
     | '/api/import/link'
@@ -386,9 +410,11 @@ export interface RootRouteChildren {
   TermosRoute: typeof TermosRoute
   ApiLumiRoute: typeof ApiLumiRoute
   ApiTtsRoute: typeof ApiTtsRoute
+  ComunidadeKeyRoute: typeof ComunidadeKeyRoute
   IndicacaoIdRoute: typeof IndicacaoIdRoute
   LivroSlugRoute: typeof LivroSlugRoute
   ReaderBookIdRoute: typeof ReaderBookIdRoute
+  ComunidadeIndexRoute: typeof ComunidadeIndexRoute
   ApiCatalogDownloadRoute: typeof ApiCatalogDownloadRoute
   ApiCatalogSearchRoute: typeof ApiCatalogSearchRoute
   ApiImportLinkRoute: typeof ApiImportLinkRoute
@@ -550,6 +576,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTtsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/comunidade/': {
+      id: '/comunidade/'
+      path: '/comunidade'
+      fullPath: '/comunidade/'
+      preLoaderRoute: typeof ComunidadeIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/comunidade/$key': {
+      id: '/comunidade/$key'
+      path: '/comunidade/$key'
+      fullPath: '/comunidade/$key'
+      preLoaderRoute: typeof ComunidadeKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/indicacao/$id': {
       id: '/indicacao/$id'
       path: '/indicacao/$id'
@@ -618,9 +658,11 @@ const rootRouteChildren: RootRouteChildren = {
   TermosRoute: TermosRoute,
   ApiLumiRoute: ApiLumiRoute,
   ApiTtsRoute: ApiTtsRoute,
+  ComunidadeKeyRoute: ComunidadeKeyRoute,
   IndicacaoIdRoute: IndicacaoIdRoute,
   LivroSlugRoute: LivroSlugRoute,
   ReaderBookIdRoute: ReaderBookIdRoute,
+  ComunidadeIndexRoute: ComunidadeIndexRoute,
   ApiCatalogDownloadRoute: ApiCatalogDownloadRoute,
   ApiCatalogSearchRoute: ApiCatalogSearchRoute,
   ApiImportLinkRoute: ApiImportLinkRoute,

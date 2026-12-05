@@ -18,6 +18,7 @@ import type { User } from "firebase/auth";
 
 import { BookArt } from "@/components/book-art";
 import { BookReviews } from "@/components/book-reviews";
+import { BookConversation } from "@/components/community/book-conversation";
 import { LumiAskBar } from "@/components/lumi-ask-bar";
 import { LangTag } from "@/components/lang-tag";
 import { ShareBookSheet } from "@/components/share-book-sheet";
@@ -154,7 +155,7 @@ function BookPage() {
   const [user, setUser] = useState<User | null>(null);
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
-  const [tab, setTab] = useState<"sobre" | "fontes" | "avaliacoes">("sobre");
+  const [tab, setTab] = useState<"sobre" | "fontes" | "avaliacoes" | "conversa">("sobre");
   const [expanded, setExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
   const downloads = useDownloads();
@@ -471,6 +472,7 @@ function BookPage() {
               ["sobre", "Sobre"],
               ["fontes", `Fontes${others.length ? ` · ${others.length}` : ""}`],
               ["avaliacoes", "Avaliações"],
+              ["conversa", "Conversa"],
             ] as const
           ).map(([k, l]) => (
             <button
@@ -614,6 +616,17 @@ function BookPage() {
         {tab === "avaliacoes" && (
           <div className="px-4 pt-2">
             <BookReviews bookId={bookId} user={user} />
+          </div>
+        )}
+
+        {tab === "conversa" && (
+          <div className="px-4 pt-2">
+            <BookConversation
+              user={user}
+              title={title}
+              author={author || meta?.author || ""}
+              cover={realCover}
+            />
           </div>
         )}
       </div>

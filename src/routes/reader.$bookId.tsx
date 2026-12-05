@@ -50,6 +50,7 @@ import {
   ALargeSmall,
   Copy,
   BookA,
+  MessagesSquare,
 } from "lucide-react";
 import "@fontsource-variable/newsreader/opsz.css";
 import "@fontsource-variable/newsreader/opsz-italic.css";
@@ -116,6 +117,7 @@ import { PageOverview } from "@/components/reader/page-overview";
 import { openLumiPanel } from "@/lib/lumi-panel-store";
 import { recordGamificationMilestone } from "@/lib/user-profile";
 import { markAsReading, setLibraryStatus, slugFor } from "@/lib/library";
+import { communityBook } from "@/lib/community";
 import { useLockDocumentScroll } from "@/hooks/use-lock-document-scroll";
 import { toast } from "sonner";
 import { describeFirestoreError } from "@/lib/async-utils";
@@ -2380,6 +2382,31 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     else void router.navigate({ to: "/" });
   }
 
+  /** The community conversation about this book (any edition or format),
+   * optionally with a passage ready to post. */
+  function openConversation(passage?: string) {
+    const b = communityBook({ title: book.title, author: book.author, cover: book.cover });
+    window.getSelection()?.removeAllRanges();
+    setSelectedPassage(null);
+    setActiveHighlightId(null);
+    void router.navigate({
+      to: "/comunidade/$key",
+      params: { key: b.key },
+      search: {
+        title: b.title,
+        ...(b.author ? { author: b.author } : {}),
+        ...(b.cover ? { cover: b.cover } : {}),
+        ...(passage
+          ? {
+              escrever: "trecho" as const,
+              texto: passage.slice(0, 1500),
+              cap: `Cap. ${chapterIndex + 1}`,
+            }
+          : {}),
+      },
+    });
+  }
+
   function askLumiFromSheet(ask: PullSheetAsk) {
     const paras = chapter.paragraphs;
     const at = Math.min(paras.length - 1, Math.max(0, Math.floor(scrollRatio * paras.length)));
@@ -2832,6 +2859,11 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               {chapter.title}
             </p>
           </div>
+          {!guest && (
+            <IconBtn theme={theme} onClick={() => openConversation()} label="Conversa dos leitores">
+              <MessagesSquare className="h-5 w-5" style={{ color: wide ? theme.fg : chrome.ink }} />
+            </IconBtn>
+          )}
           <IconBtn
             theme={theme}
             onClick={() => {
@@ -3291,6 +3323,15 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                         label: "Citar",
                         on: () => void handleShareHighlight(activeHighlight),
                       },
+                      ...(guest
+                        ? []
+                        : [
+                            {
+                              icon: MessagesSquare,
+                              label: "Comentar",
+                              on: () => openConversation(activeHighlight.excerpt),
+                            },
+                          ]),
                       {
                         icon: Trash2,
                         label: "Remover",
@@ -3351,6 +3392,15 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                         on: () =>
                           askLumiAboutPassage("Traduza para português do Brasil", "translation"),
                       },
+                      ...(guest
+                        ? []
+                        : [
+                            {
+                              icon: MessagesSquare,
+                              label: "Comentar",
+                              on: () => openConversation(selectedPassage!.text.trim()),
+                            },
+                          ]),
                       {
                         icon: Share2,
                         label: "Citar",
@@ -3478,7 +3528,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                           ease: [0.16, 1, 0.3, 1],
                         }}
                         whileTap={{ scale: 0.9 }}
-                        className="flex w-[60px] flex-col items-center gap-1 rounded-[14px] py-1 text-[11px] font-semibold active:bg-white/10"
+                        className="flex min-w-0 max-w-[60px] flex-1 flex-col items-center gap-1 rounded-[14px] py-1 text-[11px] font-semibold active:bg-white/10"
                       >
                         <a.icon className="h-[19px] w-[19px]" strokeWidth={2} />
                         {a.label}

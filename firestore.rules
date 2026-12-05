@@ -25,6 +25,14 @@ rules_version = '2';
 //                                  só participantes listam; o link é o convite
 //   shares/{id}/comments/{cid}     conversa da indicação — só participantes;
 //                                  cada um apaga os próprios
+//   posts/{id}                     comunidade: conversas abertas sobre os
+//                                  livros (qualquer formato) — leitura para
+//                                  quem está logado, escrita só com conta
+//                                  real; curtidas em `likes/{uid}` e
+//                                  respostas em `replies/{id}`
+//   works/{workKey}                a obra de cada conversa (contagem e
+//                                  última atividade, para "Em alta")
+//   reports/{id}                   denúncias — só criação
 //   pushReminders/{uid}            daily push reminder: hour, time zone and
 //                                  one FCM token per device — owner-only
 //   publicDomainBooks/{id}         Gutenberg text cache — Admin SDK only
@@ -105,6 +113,10 @@ service cloud.firestore {
         }
       }
       match /pdfFiles/{bookId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+      // Espelho das respostas na comunidade (usado na exclusão de conta).
+      match /communityReplies/{replyId} {
         allow read, write: if request.auth != null && request.auth.uid == uid;
       }
     }
@@ -250,6 +262,136 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if request.auth != null && request.auth.uid == resource.data.uid;
       }
+    }
+
+    // Comunidade (src/lib/community.ts): publicações abertas a quem está
+    // logado; só contas reais escrevem, cada um apaga as próprias. Os
+    // contadores (curtidas, respostas, conversas por obra) só andam de um
+    // em um, e a curtida só conta se o doc da curtida mudou junto.
+    function validPost() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'uid', 'name', 'photo', 'emoji', 'workKey', 'book', 'kind', 'text',
+          'spoiler', 'chapter', 'format', 'progress', 'pair', 'likes',
+          'replies', 'createdAt'
+        ])
+        && d.uid == request.auth.uid
+        && shortText(d.name, 60)
+        && (d.photo == null || shortText(d.photo, 500))
+        && (d.emoji == null || shortText(d.emoji, 16))
+        && shortText(d.workKey, 120) && d.workKey.size() > 0
+        && d.book is map
+        && d.book.keys().hasOnly(['title', 'author', 'cover', 'slug'])
+        && shortText(d.book.title, 200)
+        && shortText(d.book.author, 120)
+        && shortText(d.book.slug, 200)
+        && (d.book.cover == null || shortText(d.book.cover, 500))
+        && d.kind in ['comentario', 'pergunta', 'recomendacao', 'trecho']
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 1500
+        && d.spoiler is bool
+        && (d.chapter == null || shortText(d.chapter, 80))
+        && (d.format == null || shortText(d.format, 12))
+        && (d.progress == null
+          || (d.progress is int && d.progress >= 0 && d.progress <= 100))
+        && (d.pair == null || (d.pair is map
+          && d.pair.keys().hasOnly(['title', 'author', 'slug'])
+          && shortText(d.pair.title, 200)
+          && shortText(d.pair.author, 120)
+          && shortText(d.pair.slug, 200)))
+        && d.likes == 0
+        && d.replies == 0
+        && d.createdAt == request.time;
+    }
+    function likePath(postId) {
+      return /databases/$(database)/documents/posts/$(postId)/likes/$(request.auth.uid);
+    }
+
+    match /posts/{postId} {
+      allow read: if request.auth != null;
+      allow create: if realUser() && validPost();
+      allow update: if realUser() && (
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+          && ((request.resource.data.likes == resource.data.likes + 1
+              && !exists(likePath(postId)) && existsAfter(likePath(postId)))
+            || (request.resource.data.likes == resource.data.likes - 1
+              && exists(likePath(postId)) && !existsAfter(likePath(postId)))))
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replies'])
+          && (request.resource.data.replies == resource.data.replies + 1
+            || request.resource.data.replies == resource.data.replies - 1)
+          && request.resource.data.replies >= 0)
+      );
+      allow delete: if request.auth != null && request.auth.uid == resource.data.uid;
+
+      match /likes/{likerUid} {
+        allow read: if request.auth != null;
+        allow create: if realUser()
+          && request.auth.uid == likerUid
+          && request.resource.data.keys().hasOnly(['createdAt']);
+        allow delete: if request.auth != null && request.auth.uid == likerUid;
+        allow update: if false;
+      }
+
+      match /replies/{replyId} {
+        allow read: if request.auth != null;
+        allow create: if realUser()
+          && exists(/databases/$(database)/documents/posts/$(postId))
+          && request.resource.data.keys().hasOnly([
+            'uid', 'name', 'photo', 'emoji', 'text', 'createdAt'
+          ])
+          && request.resource.data.uid == request.auth.uid
+          && shortText(request.resource.data.name, 60)
+          && (request.resource.data.photo == null || shortText(request.resource.data.photo, 500))
+          && (request.resource.data.emoji == null || shortText(request.resource.data.emoji, 16))
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        // Quem respondeu apaga a sua; quem publicou modera a própria conversa.
+        allow delete: if request.auth != null && (request.auth.uid == resource.data.uid
+          || request.auth.uid == get(/databases/$(database)/documents/posts/$(postId)).data.uid);
+      }
+    }
+
+    function validWork() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'title', 'author', 'slug', 'cover', 'posts', 'lastAt', 'lastText', 'lastName'
+        ])
+        && shortText(d.title, 200)
+        && shortText(d.author, 120)
+        && shortText(d.slug, 200)
+        && (!('cover' in d) || d.cover == null || shortText(d.cover, 500))
+        && d.posts is int && d.posts >= 0
+        && shortText(d.lastText, 140)
+        && shortText(d.lastName, 60);
+    }
+
+    match /works/{key} {
+      allow read: if request.auth != null;
+      allow create: if realUser()
+        && validWork()
+        && request.resource.data.posts == 1
+        && request.resource.data.lastAt == request.time;
+      allow update: if realUser() && validWork() && (
+        // Nova conversa: +1 e atividade agora.
+        (request.resource.data.posts == resource.data.posts + 1
+          && request.resource.data.lastAt == request.time)
+        // Conversa apagada: só −1.
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['posts'])
+          && request.resource.data.posts == resource.data.posts - 1)
+      );
+      allow delete: if false;
+    }
+
+    // Denúncias: qualquer conta real envia; ninguém lê pelo app.
+    match /reports/{reportId} {
+      allow create: if realUser()
+        && request.resource.data.keys().hasOnly(['by', 'postId', 'reason', 'createdAt'])
+        && request.resource.data.by == request.auth.uid
+        && shortText(request.resource.data.postId, 40)
+        && shortText(request.resource.data.reason, 200)
+        && request.resource.data.createdAt == request.time;
     }
 
     // Explicit default deny for anything else (documentation — this is

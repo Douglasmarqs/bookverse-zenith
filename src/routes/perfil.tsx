@@ -6,6 +6,7 @@ import {
   Download,
   Flame,
   MessageCircleHeart,
+  MessagesSquare,
   NotebookPen,
   Settings,
   Smartphone,
@@ -304,6 +305,13 @@ function MemberVoce({ user }: { user: User }) {
               hint="suas notas e trechos"
             />
             <Row
+              to="/comunidade"
+              icon={MessagesSquare}
+              tint="var(--mint)"
+              label="Comunidade"
+              hint="conversas sobre livros entre leitores"
+            />
+            <Row
               to="/indicacoes"
               icon={MessageCircleHeart}
               tint="var(--peach)"
@@ -579,7 +587,14 @@ function Row({
   hint,
   last,
 }: {
-  to: "/desafios" | "/diario" | "/ranking" | "/downloads" | "/ajustes" | "/indicacoes";
+  to:
+    | "/desafios"
+    | "/diario"
+    | "/ranking"
+    | "/downloads"
+    | "/ajustes"
+    | "/indicacoes"
+    | "/comunidade";
   icon: typeof Trophy;
   tint: string;
   label: string;
