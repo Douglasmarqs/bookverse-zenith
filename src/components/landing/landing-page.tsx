@@ -452,7 +452,7 @@ function Features() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-60px" }}
               transition={{ duration: 0.6, ease: EASE, delay: (i % 3) * 0.06 }}
-              className={`flex min-h-[200px] flex-col rounded-[30px] p-6 text-[#131313] lg:min-h-[230px] lg:p-7 ${f.span ?? ""} ${
+              className={`flex min-h-[200px] flex-col rounded-[30px] p-6 text-[#131313] dark:text-foreground lg:min-h-[230px] lg:p-7 ${f.span ?? ""} ${
                 f.ring ? "text-foreground shadow-[inset_0_0_0_1px_var(--border)]" : ""
               }`}
               style={{ background: f.bg }}

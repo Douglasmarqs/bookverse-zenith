@@ -590,7 +590,7 @@ function Row({
     <li className={last ? "" : "border-b border-border"}>
       <Link to={to} className="press flex items-center gap-3.5 py-3">
         <span
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] text-[#131313]"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] text-[#131313] dark:text-foreground"
           style={{ background: tint }}
         >
           <Icon className="h-[19px] w-[19px]" strokeWidth={2} />

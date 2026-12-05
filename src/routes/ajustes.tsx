@@ -294,7 +294,7 @@ function AjustesPage({ user }: { user: User }) {
       <Group title="Conta">
         <Row
           icon={UserRound}
-          tint="#ffe7dd"
+          tint="var(--peach)"
           label="Editar perfil"
           hint="Nome, identificador e bio"
           open={open === "perfil"}
@@ -356,7 +356,7 @@ function AjustesPage({ user }: { user: User }) {
 
         <Row
           icon={KeyRound}
-          tint="#e6e1ff"
+          tint="var(--lilac)"
           label="Senha e acesso"
           hint={provider === "google.com" ? "Entrada com Google" : "Trocar sua senha"}
           open={open === "senha"}
@@ -425,7 +425,7 @@ function AjustesPage({ user }: { user: User }) {
       <Group title="Leitura">
         <Row
           icon={BellRing}
-          tint="#fff1c7"
+          tint="var(--butter)"
           label="Lembretes da Lumi"
           hint="Um toque por dia, se você ainda não leu"
           value={reminderLabel}
@@ -439,14 +439,14 @@ function AjustesPage({ user }: { user: User }) {
         <LinkRow
           to="/downloads"
           icon={HardDriveDownload}
-          tint="#d7f2ec"
+          tint="var(--mint)"
           label="Downloads e arquivos"
           hint="Livros salvos neste aparelho"
         />
         <LinkRow
           to="/metas"
           icon={Target}
-          tint="#ffe7dd"
+          tint="var(--peach)"
           label="Metas de leitura"
           hint="Quantos livros neste ano"
           last
@@ -456,7 +456,7 @@ function AjustesPage({ user }: { user: User }) {
       <Group title="Sobre">
         <Row
           icon={Sparkles}
-          tint="#ece6ff"
+          tint="var(--lilac)"
           label="Rever o tour da Lumi"
           hint="As funções principais em meio minuto"
           open={false}
@@ -466,10 +466,10 @@ function AjustesPage({ user }: { user: User }) {
             void navigate({ to: "/" });
           }}
         />
-        <LinkRow to="/sobre" icon={Info} tint="#ecebe6" label="Sobre o BookVerse" />
-        <LinkRow to="/privacidade" icon={Lock} tint="#ecebe6" label="Privacidade" />
-        <LinkRow to="/termos" icon={FileText} tint="#ecebe6" label="Termos de uso" />
-        <LinkRow to="/contato" icon={Mail} tint="#ecebe6" label="Fale com a gente" last />
+        <LinkRow to="/sobre" icon={Info} tint="var(--surface-2)" label="Sobre o BookVerse" />
+        <LinkRow to="/privacidade" icon={Lock} tint="var(--surface-2)" label="Privacidade" />
+        <LinkRow to="/termos" icon={FileText} tint="var(--surface-2)" label="Termos de uso" />
+        <LinkRow to="/contato" icon={Mail} tint="var(--surface-2)" label="Fale com a gente" last />
       </Group>
 
       <button
@@ -592,7 +592,7 @@ function RowBody({
   return (
     <>
       <span
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] text-[#131313]"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] text-[#131313] dark:text-foreground"
         style={{ background: tint }}
       >
         <Icon className="h-[18px] w-[18px]" strokeWidth={2} />

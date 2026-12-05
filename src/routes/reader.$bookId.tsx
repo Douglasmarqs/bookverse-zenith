@@ -3457,7 +3457,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: 0.2, type: "spring", stiffness: 420, damping: 26 }}
                         whileTap={{ scale: 0.94 }}
-                        className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-lilac pl-1 pr-3 text-[13px] font-semibold text-[#131313]"
+                        className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-lilac pl-1 pr-3 text-[13px] font-semibold text-[#131313] dark:text-foreground"
                       >
                         <LumiFace size={28} />
                         Explicar

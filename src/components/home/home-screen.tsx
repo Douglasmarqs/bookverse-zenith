@@ -470,7 +470,7 @@ function WeekRow({
               ? "bg-gold text-white"
               : d.today
                 ? "bg-accent-soft text-gold"
-                : "bg-secondary text-faint"
+                : "bg-secondary text-muted-foreground"
           }`}
         >
           {d.label}

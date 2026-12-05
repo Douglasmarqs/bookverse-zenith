@@ -858,7 +858,7 @@ function ListsView({
               className="surface-card press flex w-full items-center gap-3.5 rounded-[22px] p-3.5 text-left"
             >
               <span
-                className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-[16px] text-[#131313]"
+                className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-[16px] text-[#131313] dark:text-foreground"
                 style={{ background: l.tint }}
               >
                 <Icon className="h-[22px] w-[22px]" strokeWidth={2} />
