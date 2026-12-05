@@ -204,8 +204,12 @@ async function synthesize(
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
 }
 
-/** GET /api/tts?v=nova&t=Texto  → audio/mpeg
- *  GET /api/tts?voices=1         → { voices } (empty when unavailable) */
+/** GET  /api/tts?v=nova&t=Texto → audio/mpeg, cached by the CDN. Only for
+ *       public-domain catalog text, where a shared cache saves money.
+ *  POST /api/tts {v, t}          → audio/mpeg, never cached. For the
+ *       reader's own files: the text stays out of URLs (and so out of
+ *       request logs) and the audio is not kept anywhere.
+ *  GET  /api/tts?voices=1        → { voices } (empty when unavailable) */
 export async function handleTts(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const key = gatewayKey(request);
@@ -228,9 +232,16 @@ export async function handleTts(request: Request): Promise<Response> {
   }
   if (!enabled) return json({ error: "not-configured" }, 503);
 
-  const text = (url.searchParams.get("t") ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_CHARS);
-  const voice =
-    NATURAL_VOICES.find((v) => v.id === url.searchParams.get("v")) ?? NATURAL_VOICES[0]!;
+  const isPrivate = request.method === "POST";
+  let rawText = url.searchParams.get("t") ?? "";
+  let voiceId = url.searchParams.get("v");
+  if (isPrivate) {
+    const body = (await request.json().catch(() => null)) as { t?: unknown; v?: unknown } | null;
+    rawText = typeof body?.t === "string" ? body.t.slice(0, MAX_CHARS * 2) : "";
+    voiceId = typeof body?.v === "string" ? body.v : null;
+  }
+  const text = rawText.replace(/\s+/g, " ").trim().slice(0, MAX_CHARS);
+  const voice = NATURAL_VOICES.find((v) => v.id === voiceId) ?? NATURAL_VOICES[0]!;
   if (!text) return json({ error: "Texto vazio." }, 400);
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
@@ -247,15 +258,19 @@ export async function handleTts(request: Request): Promise<Response> {
         headers: {
           "Content-Type": "audio/mpeg",
           "Content-Length": String(audio.byteLength),
-          // Same passage + voice → same audio: let the CDN keep it.
-          "Cache-Control": "public, max-age=604800, s-maxage=31536000, immutable",
+          // Public-domain passage + voice → same audio: let the CDN keep it.
+          // The reader's own files: nobody keeps it.
+          "Cache-Control": isPrivate
+            ? "private, no-store, max-age=0"
+            : "public, max-age=604800, s-maxage=31536000, immutable",
           "X-TTS-Model": attempt.model,
         },
       });
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
       const status = err instanceof GatewayError ? err.status : 0;
-      console.error("[tts]", attempt.model, lastError);
+      // Status only: never anything that could carry the reader's text.
+      console.error("[tts]", attempt.model, status || lastError.slice(0, 80));
       if (status === 429) {
         const wait = err instanceof GatewayError && err.retryAfter ? err.retryAfter : 20;
         busyUntil.set(attempt.model, Date.now() + wait * 1000);
