@@ -12,10 +12,16 @@
  * The same ElevenLabs voice id works on every ElevenLabs model, so when
  * one model is at its rate limit the next one keeps the *same* voice; the
  * OpenAI voice is only the last resort. TTS_MODEL forces a single model.
+ *
+ * The gateway allows a few requests per minute *per model*, so every
+ * model in the chain adds listening capacity (the app asks for ~1½ min of
+ * audio per request, under one request a minute per listener).
  */
 const ELEVEN_CHAIN = [
   "elevenlabs/eleven-multilingual-v2",
   "elevenlabs/eleven-v4",
+  "elevenlabs/eleven-v3",
+  "elevenlabs/eleven-v4-turbo",
   "elevenlabs/eleven-flash-v2.5",
 ];
 
@@ -122,11 +128,12 @@ function attempts(v: NaturalVoice): { model: string; voice: string }[] {
   ];
 }
 
-const MAX_CHARS = 700;
+/** One passage: about 1½ minutes of speech (the app sends ≤ 1300). */
+const MAX_CHARS = 1500;
 /** Out of credit / no access: stop offering natural voices for a while. */
 let restingUntil = 0;
-/** Passages per address per hour (~2–3 hours of listening). */
-const HOURLY_LIMIT = 400;
+/** Passages per address per hour (several hours of listening). */
+const HOURLY_LIMIT = 240;
 const hits = new Map<string, { n: number; reset: number }>();
 
 function limited(ip: string): boolean {
@@ -183,7 +190,7 @@ async function synthesize(
       outputFormat: "mp3",
       language: "pt",
     }),
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(45_000),
   });
   if (!res.ok) {
     const detail = (await res.text().catch(() => "")).slice(0, 300);
@@ -231,6 +238,7 @@ export async function handleTts(request: Request): Promise<Response> {
 
   let lastError = "";
   let outOfCredit = false;
+  let busyFor = 0;
   for (const attempt of attempts(voice)) {
     if ((busyUntil.get(attempt.model) ?? 0) > Date.now()) continue;
     try {
@@ -251,6 +259,7 @@ export async function handleTts(request: Request): Promise<Response> {
       if (status === 429) {
         const wait = err instanceof GatewayError && err.retryAfter ? err.retryAfter : 20;
         busyUntil.set(attempt.model, Date.now() + wait * 1000);
+        busyFor = busyFor ? Math.min(busyFor, wait) : wait;
       } else if (status === 401 || status === 402) {
         outOfCredit = true;
         break;
@@ -263,5 +272,12 @@ export async function handleTts(request: Request): Promise<Response> {
   // Out of credit: stop offering natural voices for a while (the app
   // falls back to the device's own voice).
   if (outOfCredit) restingUntil = Date.now() + 30 * 60_000;
+  // Every model busy (now or from an earlier 429): tell the app how long to
+  // wait, so it reads with the device voice meanwhile and comes back.
+  const soonest = Math.min(...attempts(voice).map((a) => busyUntil.get(a.model) ?? 0));
+  if (!outOfCredit && (busyFor || soonest > Date.now())) {
+    const wait = busyFor || Math.ceil((soonest - Date.now()) / 1000);
+    return json({ error: "busy", retryAfter: wait }, 429, { "Retry-After": String(wait) });
+  }
   return json({ error: "unavailable", detail: lastError.slice(0, 120) }, 502);
 }
