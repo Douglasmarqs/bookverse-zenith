@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "@tanstack/react-router";
 
 import { Lumi, type LumiPose } from "@/components/brand/lumi";
 import { afterIntro } from "@/lib/intro";
@@ -14,6 +15,8 @@ interface Step {
   title: string;
   body: string;
   tips?: string[];
+  /** The last step for guests: create an account or carry on without. */
+  ask?: boolean;
 }
 
 const STEPS: Step[] = [
@@ -26,7 +29,7 @@ const STEPS: Step[] = [
     target: "nav/descobrir",
     pose: "explaining",
     title: "Explorar",
-    body: "Clássicos em domínio público, gratuitos e legais, em português e em outros idiomas. Toque em um e comece a ler.",
+    body: "Clássicos em domínio público, gratuitos e legais, em português e em outros idiomas. Toque em um e comece a ler na hora.",
   },
   {
     target: "search",
@@ -44,18 +47,38 @@ const STEPS: Step[] = [
     target: "nav/perfil",
     pose: "celebrating",
     title: "Você",
-    body: "Metas, diário de leitura, desafios e ranking. Seu ritmo, suas conquistas.",
+    body: "Metas, diário de leitura, desafios e ranking. E a Comunidade: conversas sobre livros com outros leitores.",
   },
   {
     pose: "listening",
+    title: "Ouvir o livro",
+    body: "Toque em Ouvir dentro de qualquer livro:",
+    tips: [
+      "Vozes naturais, que narram como gente — nada de voz robótica",
+      "Ler junto: o texto acompanha a narração, frase a frase",
+      "Seus arquivos usam a voz do aparelho; a natural, só se você permitir",
+    ],
+  },
+  {
+    pose: "reading",
     title: "Na hora de ler",
     body: "Alguns gestos que valem ouro:",
     tips: [
       "Toque nas bordas (ou deslize) para virar a página",
       "Segure uma palavra para marcar, anotar ou me perguntar",
       "Puxe a barrinha de baixo: ajustes e eu, sempre à mão",
-      "Ouvir: o livro lido em voz alta",
     ],
+  },
+  {
+    pose: "hello",
+    title: "Quer criar sua conta?",
+    body: "Tudo o que mostrei funciona sem conta. Com uma conta grátis, você ainda ganha:",
+    tips: [
+      "Livros, marcações e progresso salvos em todos os aparelhos",
+      "A Comunidade e as indicações entre leitores",
+      "Metas, sequência e lembretes que te acompanham",
+    ],
+    ask: true,
   },
 ];
 
@@ -79,6 +102,9 @@ function findTarget(id?: string): HTMLElement | null {
  */
 export function LumiTour({ uid, guest, ready }: { uid: string; guest: boolean; ready: boolean }) {
   const reduce = useReducedMotion();
+  const navigate = useNavigate();
+  // Members already have an account: no "criar conta" question for them.
+  const steps = guest ? STEPS : STEPS.filter((s) => !s.ask);
   const [open, setOpen] = useState(false);
   const [i, setI] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
@@ -104,7 +130,7 @@ export function LumiTour({ uid, guest, ready }: { uid: string; guest: boolean; r
     };
   }, [uid, guest, ready]);
 
-  const step = STEPS[i];
+  const step = steps[i];
   const measure = useCallback(() => {
     setVw(window.innerWidth);
     setVh(window.innerHeight);
@@ -175,19 +201,31 @@ export function LumiTour({ uid, guest, ready }: { uid: string; guest: boolean; r
     [uid, guest],
   );
 
+  // Guests who skip still get Lumi's one question: account or not.
+  const askAt = steps.findIndex((s) => s.ask);
+  const skip = useCallback(() => {
+    if (askAt >= 0 && i < askAt) setI(askAt);
+    else finish("skipped");
+  }, [askAt, i, finish]);
+
+  const signUp = useCallback(() => {
+    finish("done");
+    void navigate({ to: "/auth", search: { redirect: "/", modo: "criar" } });
+  }, [finish, navigate]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") finish("skipped");
-      if (e.key === "ArrowRight") setI((n) => Math.min(STEPS.length - 1, n + 1));
+      if (e.key === "Escape") skip();
+      if (e.key === "ArrowRight") setI((n) => Math.min(steps.length - 1, n + 1));
       if (e.key === "ArrowLeft") setI((n) => Math.max(0, n - 1));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, finish]);
+  }, [open, skip, steps.length]);
 
   if (typeof document === "undefined") return null;
-  const last = i === STEPS.length - 1;
+  const last = i === steps.length - 1;
 
   // Card goes on the side of the screen away from the lit-up target.
   const below = box ? box.y + box.h / 2 < vh / 2 : false;
@@ -301,8 +339,8 @@ export function LumiTour({ uid, guest, ready }: { uid: string; guest: boolean; r
                   </div>
                   <button
                     type="button"
-                    onClick={() => finish("skipped")}
-                    aria-label="Pular tour"
+                    onClick={skip}
+                    aria-label={step.ask ? "Continuar sem conta" : "Pular tour"}
                     className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-secondary"
                   >
                     <X className="h-4 w-4" />
@@ -324,49 +362,69 @@ export function LumiTour({ uid, guest, ready }: { uid: string; guest: boolean; r
                     ))}
                   </ul>
                 )}
-                <div className="mt-4 flex items-center gap-2">
-                  <div
-                    className="flex flex-1 gap-1.5"
-                    aria-label={`Passo ${i + 1} de ${STEPS.length}`}
-                  >
-                    {STEPS.map((_, k) => (
-                      <span
-                        key={k}
-                        className="h-1.5 rounded-full transition-all duration-300"
-                        style={{
-                          width: k === i ? 18 : 6,
-                          background: k <= i ? "var(--gold, #FF4D1A)" : "var(--border)",
-                        }}
-                      />
-                    ))}
+                {step.ask ? (
+                  <div className="mt-4 flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={signUp}
+                      className="press flex h-11 items-center justify-center gap-1.5 rounded-full bg-foreground px-4 text-[14.5px] font-semibold text-background"
+                    >
+                      Criar conta grátis
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => finish("done")}
+                      className="press h-11 rounded-full bg-secondary px-4 text-[14.5px] font-semibold"
+                    >
+                      Continuar sem conta
+                    </button>
                   </div>
-                  {i > 0 ? (
+                ) : (
+                  <div className="mt-4 flex items-center gap-2">
+                    <div
+                      className="flex flex-1 gap-1.5"
+                      aria-label={`Passo ${i + 1} de ${steps.length}`}
+                    >
+                      {steps.map((_, k) => (
+                        <span
+                          key={k}
+                          className="h-1.5 rounded-full transition-all duration-300"
+                          style={{
+                            width: k === i ? 18 : 6,
+                            background: k <= i ? "var(--gold, #FF4D1A)" : "var(--border)",
+                          }}
+                        />
+                      ))}
+                    </div>
+                    {i > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setI(i - 1)}
+                        aria-label="Voltar"
+                        className="press grid h-10 w-10 place-items-center rounded-full bg-secondary"
+                      >
+                        <ArrowLeft className="h-4 w-4" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={skip}
+                        className="press h-10 rounded-full px-3 text-[13.5px] font-semibold text-muted-foreground"
+                      >
+                        Pular
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setI(i - 1)}
-                      aria-label="Voltar"
-                      className="press grid h-10 w-10 place-items-center rounded-full bg-secondary"
+                      onClick={() => (last ? finish("done") : setI(i + 1))}
+                      className="press flex h-10 items-center gap-1.5 rounded-full bg-foreground px-4 text-[14px] font-semibold text-background"
                     >
-                      <ArrowLeft className="h-4 w-4" />
+                      {last ? "Começar a ler" : i === 0 ? "Vamos lá" : "Próximo"}
+                      {!last && <ArrowRight className="h-4 w-4" />}
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => finish("skipped")}
-                      className="press h-10 rounded-full px-3 text-[13.5px] font-semibold text-muted-foreground"
-                    >
-                      Pular
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => (last ? finish("done") : setI(i + 1))}
-                    className="press flex h-10 items-center gap-1.5 rounded-full bg-foreground px-4 text-[14px] font-semibold text-background"
-                  >
-                    {last ? "Começar a ler" : i === 0 ? "Vamos lá" : "Próximo"}
-                    {!last && <ArrowRight className="h-4 w-4" />}
-                  </button>
-                </div>
+                  </div>
+                )}
               </div>
             </motion.div>
           </AnimatePresence>
