@@ -20,6 +20,8 @@ export interface TourState {
 export const TOUR_VERSION = 1;
 
 const key = (uid: string) => `bookverse:tour:${uid}`;
+/** A guest's tour also counts for the account they create right after it. */
+const DEVICE = "device";
 
 function readLocal(uid: string): TourState | null {
   try {
@@ -35,6 +37,13 @@ export async function tourSeen(uid: string, guest: boolean): Promise<boolean> {
   const local = readLocal(uid);
   if (local && local.version >= TOUR_VERSION) return true;
   if (guest) return false;
+  // Just went from guest to member on this device: the tour (with its
+  // "criar conta" question) was seen moments ago — keep it on the account.
+  const device = readLocal(DEVICE);
+  if (device && device.version >= TOUR_VERSION) {
+    void markTourSeen(uid, false, device.status);
+    return true;
+  }
   const fb = getFirebase();
   if (!fb) return false;
   const snap = await withFallback(
@@ -62,6 +71,7 @@ export async function markTourSeen(
   const state: TourState = { status, at: Date.now(), version: TOUR_VERSION };
   try {
     localStorage.setItem(key(uid), JSON.stringify(state));
+    if (guest) localStorage.setItem(key(DEVICE), JSON.stringify(state));
   } catch {
     // storage unavailable
   }
