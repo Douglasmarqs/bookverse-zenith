@@ -35,7 +35,14 @@ export interface NaturalVoice {
   backup: "nova" | "onyx" | "shimmer" | "echo";
   /** Kept out of the picker (still callable by id). */
   hidden?: boolean;
+  /** Speak only with this model (e.g. Gemini voices, which are names). */
+  model?: string;
+  /** How to read, in words (models that take instructions). */
+  style?: string;
 }
+
+const NARRATOR =
+  "Leia em português do Brasil como um narrador de audiolivro: voz calma e natural, ritmo tranquilo, pausas nas vírgulas e nos pontos.";
 
 /** Voices offered to listeners, best for Brazilian Portuguese first. */
 export const NATURAL_VOICES: NaturalVoice[] = [
@@ -81,6 +88,24 @@ export const NATURAL_VOICES: NaturalVoice[] = [
     voice: "CwhRBWXzGAHq8TQ4Fs17",
     backup: "echo",
   },
+  // Gemini Flash TTS, for side-by-side tests (not in the picker yet).
+  ...(
+    [
+      ["g-kore", "Kore", "Feminina, firme"],
+      ["g-sulafat", "Sulafat", "Feminina, calorosa"],
+      ["g-charon", "Charon", "Masculina, informativa"],
+      ["g-iapetus", "Iapetus", "Masculina, clara"],
+    ] as const
+  ).map(([id, label, hint]) => ({
+    id,
+    label,
+    hint,
+    voice: label,
+    backup: "nova" as const,
+    hidden: true,
+    model: "google/gemini-3.8-flash-tts",
+    style: NARRATOR,
+  })),
   // Earlier ids, so a saved choice keeps working.
   {
     id: "nova",
@@ -119,7 +144,8 @@ export const NATURAL_VOICES: NaturalVoice[] = [
 /** Models that just answered 429, and until when to skip them. */
 const busyUntil = new Map<string, number>();
 
-function attempts(v: NaturalVoice): { model: string; voice: string }[] {
+function attempts(v: NaturalVoice): { model: string; voice: string; style?: string }[] {
+  if (v.model) return [{ model: v.model, voice: v.voice, style: v.style }];
   const forced = process.env.TTS_MODEL;
   if (forced) return [{ model: forced, voice: forced.startsWith("openai/") ? v.backup : v.voice }];
   return [
@@ -172,9 +198,9 @@ class GatewayError extends Error {
 
 async function synthesize(
   key: string,
-  v: { model: string; voice: string },
+  v: { model: string; voice: string; style?: string },
   text: string,
-): Promise<ArrayBuffer> {
+): Promise<{ audio: ArrayBuffer; type: string }> {
   const res = await fetch("https://ai-gateway.vercel.sh/v4/ai/speech-model", {
     method: "POST",
     headers: {
@@ -189,6 +215,7 @@ async function synthesize(
       voice: v.voice,
       outputFormat: "mp3",
       language: "pt",
+      ...(v.style ? { instructions: v.style } : {}),
     }),
     signal: AbortSignal.timeout(45_000),
   });
@@ -197,11 +224,27 @@ async function synthesize(
     const after = Number(/Retry after (\d+)s/i.exec(detail)?.[1] ?? res.headers.get("retry-after"));
     throw new GatewayError(res.status, detail, Number.isFinite(after) ? after : 0);
   }
-  const data = (await res.json()) as { audio?: string | { data?: string } };
+  const data = (await res.json()) as {
+    audio?: string | { data?: string; mediaType?: string };
+    mediaType?: string;
+  };
   const b64 = typeof data.audio === "string" ? data.audio : data.audio?.data;
   if (!b64) throw new Error("gateway returned no audio");
   const buf = Buffer.from(b64, "base64");
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+  const audio = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+  return { audio, type: audioType(buf, data) };
+}
+
+/** MP3 is asked for, but some models answer WAV: label what came back. */
+function audioType(buf: Buffer, data: { audio?: unknown; mediaType?: string }): string {
+  const declared =
+    data.mediaType ??
+    (typeof data.audio === "object" && data.audio
+      ? (data.audio as { mediaType?: string }).mediaType
+      : undefined);
+  if (buf.subarray(0, 4).toString("latin1") === "RIFF") return "audio/wav";
+  if (buf.subarray(0, 4).toString("latin1") === "OggS") return "audio/ogg";
+  return declared?.startsWith("audio/") ? declared : "audio/mpeg";
 }
 
 /** GET  /api/tts?v=nova&t=Texto → audio/mpeg, cached by the CDN. Only for
@@ -253,10 +296,10 @@ export async function handleTts(request: Request): Promise<Response> {
   for (const attempt of attempts(voice)) {
     if ((busyUntil.get(attempt.model) ?? 0) > Date.now()) continue;
     try {
-      const audio = await synthesize(key, attempt, text);
+      const { audio, type } = await synthesize(key, attempt, text);
       return new Response(audio, {
         headers: {
-          "Content-Type": "audio/mpeg",
+          "Content-Type": type,
           "Content-Length": String(audio.byteLength),
           // Public-domain passage + voice → same audio: let the CDN keep it.
           // The reader's own files: nobody keeps it.
