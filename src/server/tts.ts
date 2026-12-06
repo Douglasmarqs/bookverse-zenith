@@ -312,8 +312,14 @@ export async function handleTts(request: Request): Promise<Response> {
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
       const status = err instanceof GatewayError ? err.status : 0;
-      // Status only: never anything that could carry the reader's text.
-      console.error("[tts]", attempt.model, status || lastError.slice(0, 80));
+      // The reader's own files: status only, never anything that could
+      // carry their text. Public catalog text: the gateway's reason too.
+      console.error(
+        "[tts]",
+        attempt.model,
+        status || lastError.slice(0, 80),
+        isPrivate ? "" : lastError.slice(0, 240),
+      );
       if (status === 429) {
         const wait = err instanceof GatewayError && err.retryAfter ? err.retryAfter : 20;
         busyUntil.set(attempt.model, Date.now() + wait * 1000);
