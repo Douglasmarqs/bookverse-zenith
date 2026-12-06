@@ -24,7 +24,7 @@ function PrivacyPage() {
       <h1 className="mt-2 font-display text-4xl font-medium md:text-5xl">
         Política de privacidade
       </h1>
-      <p className="mt-3 text-[13px] text-faint">Atualizada em 4 de dezembro de 2026.</p>
+      <p className="mt-3 text-[13px] text-faint">Atualizada em 5 de dezembro de 2026.</p>
 
       <div className="mt-8 space-y-8 leading-relaxed text-muted-foreground">
         <p>
@@ -107,7 +107,11 @@ function PrivacyPage() {
             </li>
             <li>
               <b className="text-foreground">Vozes naturais (Ouvir):</b> o trecho em leitura vai a
-              um provedor de voz (por exemplo ElevenLabs ou OpenAI) para virar áudio.
+              um provedor de voz (ElevenLabs ou OpenAI, pela Vercel) para virar áudio. Nos livros de
+              domínio público do catálogo, esse áudio fica em cache para tocar mais rápido. Nos
+              arquivos que você importa (EPUB, PDF), a voz natural só é usada se você permitir para
+              aquele livro, o texto não vai no endereço da requisição e o áudio não é guardado em
+              cache. A voz do aparelho lê sem enviar nada.
             </li>
             <li>
               <b className="text-foreground">Catálogos públicos:</b> as buscas vão a fontes de

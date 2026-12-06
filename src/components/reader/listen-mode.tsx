@@ -30,6 +30,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  ShieldCheck,
   Sparkles,
   Smartphone,
   Timer,
@@ -55,6 +56,11 @@ interface Props {
   onChapterEnd: () => void;
   /** Paragraph the voice reached, so the reader can open there on close. */
   onPosition?: (paragraph: number) => void;
+  /** The reader's own file (imported EPUB/PDF): natural voices only with
+   * permission for this book, and its text is never cached anywhere. */
+  privateText?: boolean;
+  /** Identifies the book for that permission. */
+  bookKey?: string;
 }
 
 const RATES = [0.8, 1, 1.25, 1.5, 2];
@@ -63,6 +69,17 @@ type SleepTimer = (typeof TIMERS)[number];
 type View = "capa" | "texto";
 const VOICE_KEY = "bookverse:listen-voice";
 const VIEW_KEY = "bookverse:listen-view";
+/** Imported books whose owner allowed natural voices (on this device). */
+const CONSENT_KEY = "bookverse:tts-consent";
+
+function consentList(): string[] {
+  const v = load<unknown>(CONSENT_KEY);
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
+function setConsent(book: string, allowed: boolean) {
+  const rest = consentList().filter((b) => b !== book);
+  save(CONSENT_KEY, allowed ? [...rest, book].slice(-200) : rest);
+}
 /** Longest single sentence piece; longer ones are split at commas. */
 const MAX_PIECE = 600;
 /** Natural-voice passage: about 1½ minutes of audio per request. */
@@ -244,6 +261,8 @@ export function ListenMode({
   startParagraph,
   onChapterEnd,
   onPosition,
+  privateText = false,
+  bookKey = "",
 }: Props) {
   const pal = bookPalette(title, author);
   const speechOk = typeof window !== "undefined" && "speechSynthesis" in window;
@@ -261,6 +280,16 @@ export function ListenMode({
   const [choice, setChoice] = useState<VoiceChoice | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sleep, setSleep] = useState<SleepTimer>("off");
+  /** Natural voices may read this book (always, unless it's the reader's own file). */
+  const [allowed, setAllowed] = useState(true);
+  const allowedRef = useRef(true);
+  const [consentOpen, setConsentOpen] = useState(false);
+  const pendingFrom = useRef(0);
+  useEffect(() => {
+    const ok = !privateText || consentList().includes(bookKey);
+    allowedRef.current = ok;
+    setAllowed(ok);
+  }, [privateText, bookKey]);
   const [drag, setDrag] = useState<number | null>(null);
   const sleepAt = useRef<number | null>(null);
   const playingRef = useRef(false);
@@ -300,10 +329,17 @@ export function ListenMode({
     return () => window.speechSynthesis.removeEventListener?.("voiceschanged", loadVoices);
   }, [speechOk]);
 
-  // Saved choice, or the best available voice.
+  // Saved choice, or the best available voice. For the reader's own file
+  // without permission, the device's voice comes first: nothing leaves the
+  // phone unless they say so.
   useEffect(() => {
     if (choice || naturalVoices === null) return;
     const saved = load<VoiceChoice>(VOICE_KEY);
+    if (!allowedRef.current) {
+      if (saved?.kind === "device" && deviceVoices.some((v) => v.voiceURI === saved.uri))
+        return setChoice(saved);
+      if (deviceVoices[0]) return setChoice({ kind: "device", uri: deviceVoices[0].voiceURI });
+    }
     if (saved?.kind === "natural" && naturalVoices.some((v) => v.id === saved.id))
       return setChoice(saved);
     if (saved?.kind === "device" && deviceVoices.some((v) => v.voiceURI === saved.uri))
@@ -384,12 +420,21 @@ export function ListenMode({
       const key = `${voice}|${text}`;
       let p = clips.current.get(key);
       if (!p) {
-        p = fetch(`/api/tts?v=${encodeURIComponent(voice)}&t=${encodeURIComponent(text)}`).then(
-          async (r) => {
-            if (!r.ok) throw new Error(String(r.status));
-            return URL.createObjectURL(await r.blob());
-          },
-        );
+        // Catalog (public domain): a GET the CDN can share between readers.
+        // The reader's own file: the text goes in the body (never in a URL
+        // or a log) and the answer is not cached anywhere.
+        const req = privateText
+          ? fetch("/api/tts", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ v: voice, t: text }),
+              cache: "no-store",
+            })
+          : fetch(`/api/tts?v=${encodeURIComponent(voice)}&t=${encodeURIComponent(text)}`);
+        p = req.then(async (r) => {
+          if (!r.ok) throw new Error(String(r.status));
+          return URL.createObjectURL(await r.blob());
+        });
         p.catch(() => clips.current.delete(key));
         clips.current.set(key, p);
         if (clips.current.size > 12) {
@@ -403,7 +448,7 @@ export function ListenMode({
       }
       return p;
     },
-    [passageText],
+    [passageText, privateText],
   );
 
   const halt = useCallback(() => {
@@ -468,6 +513,16 @@ export function ListenMode({
       if (sleepAt.current && Date.now() > sleepAt.current) return stop();
       setPos(s, 0);
       const valid = () => playingRef.current && tokenRef.current === token;
+
+      // The reader's own file: ask before any of it goes to the voice provider.
+      if (natural && !allowedRef.current) {
+        playingRef.current = false;
+        setPlaying(false);
+        setLoading(false);
+        pendingFrom.current = s;
+        setConsentOpen(true);
+        return;
+      }
 
       // Natural voice (unless it's resting after "busy").
       if (natural && Date.now() >= restUntil.current) {
@@ -728,6 +783,35 @@ export function ListenMode({
     save(VOICE_KEY, c);
     setChoice(c);
     setPickerOpen(false);
+  };
+  const allowNatural = () => {
+    setConsent(bookKey, true);
+    allowedRef.current = true;
+    setAllowed(true);
+    setConsentOpen(false);
+    playingRef.current = true;
+    setPlaying(true);
+    runFrom(pendingFrom.current, true);
+  };
+  const pickDeviceVoice = () => {
+    setConsentOpen(false);
+    const v = deviceVoices[0];
+    if (!v) return;
+    // Only for this book: the saved preference stays as it was.
+    playingRef.current = true;
+    setPlaying(true);
+    setChoice({ kind: "device", uri: v.voiceURI });
+  };
+  const revoke = () => {
+    setConsent(bookKey, false);
+    allowedRef.current = false;
+    setAllowed(false);
+    if (natural) {
+      stop();
+      const v = deviceVoices[0];
+      if (v) setChoice({ kind: "device", uri: v.voiceURI });
+    }
+    toast.message("Pronto: nenhum trecho deste livro será enviado.");
   };
   const switchView = () => {
     const v: View = view === "capa" ? "texto" : "capa";
@@ -1046,6 +1130,24 @@ export function ListenMode({
                         Narração de audiolivro em português do Brasil (ElevenLabs). Precisa de
                         internet.
                       </p>
+                      {privateText && (
+                        <div className="mb-2 rounded-2xl bg-black/[.04] p-3 text-[12.5px] leading-relaxed dark:bg-white/[.06]">
+                          <p className="opacity-80">
+                            {allowed
+                              ? "Você permitiu a voz natural neste arquivo: os trechos lidos vão ao provedor de voz e nada fica guardado em cache."
+                              : "Este é um arquivo seu: a voz natural só é usada se você permitir, porque os trechos vão ao provedor de voz."}
+                          </p>
+                          {allowed && (
+                            <button
+                              type="button"
+                              onClick={revoke}
+                              className="mt-2 font-semibold underline underline-offset-2"
+                            >
+                              Não enviar mais trechos deste livro
+                            </button>
+                          )}
+                        </div>
+                      )}
                       {naturalVoices.map((v) => (
                         <VoiceRow
                           key={v.id}
@@ -1083,6 +1185,76 @@ export function ListenMode({
                       </p>
                     </>
                   )}
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {consentOpen && (
+              <>
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="fixed inset-0 z-[83] bg-black/50"
+                  {...backdropClose(() => setConsentOpen(false))}
+                />
+                <motion.div
+                  role="dialog"
+                  aria-label="Voz natural neste arquivo"
+                  initial={{ y: "100%" }}
+                  animate={{ y: 0 }}
+                  exit={{ y: "100%" }}
+                  transition={{ type: "spring", stiffness: 340, damping: 34 }}
+                  className="fixed inset-x-0 bottom-0 z-[84] mx-auto w-full max-w-md rounded-t-[30px] bg-[#fbfaf7] px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 text-[#1b1b1b] shadow-2xl dark:bg-[#1c1c1f] dark:text-[#f3f2ee]"
+                >
+                  <div className="mx-auto mb-4 h-[5px] w-10 rounded-full bg-black/15 dark:bg-white/20" />
+                  <span className="grid h-11 w-11 place-items-center rounded-full bg-black/[.05] dark:bg-white/10">
+                    <ShieldCheck className="h-[22px] w-[22px]" />
+                  </span>
+                  <p className="mt-3 font-display text-[22px] leading-tight">
+                    Usar a voz natural neste arquivo?
+                  </p>
+                  <p className="mt-2 text-[14px] leading-relaxed opacity-80">
+                    Este livro é um arquivo seu. Para narrar com voz natural, os trechos lidos são
+                    enviados ao provedor de voz (ElevenLabs, pela Vercel) para virar áudio. O
+                    BookVerse não guarda o texto nem o áudio.
+                  </p>
+                  <p className="mt-2 text-[14px] leading-relaxed opacity-80">
+                    Se o documento for pessoal ou sensível, use a voz do aparelho: ela lê sem
+                    internet e nada sai do seu celular.
+                  </p>
+                  <div className="mt-5 grid gap-2.5">
+                    {deviceVoices.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={pickDeviceVoice}
+                        className="press h-12 rounded-full bg-[#1b1b1b] text-[15px] font-semibold text-white dark:bg-[#f3f2ee] dark:text-[#1b1b1b]"
+                      >
+                        Usar a voz do aparelho
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={allowNatural}
+                      className="press h-12 rounded-full bg-black/[.06] text-[15px] font-semibold dark:bg-white/10"
+                    >
+                      Permitir voz natural neste livro
+                    </button>
+                    {deviceVoices.length === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setConsentOpen(false)}
+                        className="press h-11 text-[14.5px] font-semibold opacity-70"
+                      >
+                        Agora não
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-3 text-center text-[12px] opacity-60">
+                    Dá para mudar a qualquer momento em Voz.
+                  </p>
                 </motion.div>
               </>
             )}
