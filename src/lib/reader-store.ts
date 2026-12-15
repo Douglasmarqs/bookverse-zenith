@@ -58,6 +58,8 @@ export interface ReaderSettings {
   twoPage?: boolean;
   /** Warm light switches on by itself after 20h. */
   autoWarm?: boolean;
+  /** Old Portuguese editions shown in today's spelling ("elle" → "ele"). */
+  modernSpelling?: boolean;
   /** Millisecond client timestamp used only to reconcile preferences across
    * devices. Reading settings are personal presentation data, not stats. */
   updatedAt?: number;

@@ -130,6 +130,15 @@ import { humanize } from "@/lib/chapter-title";
 import { ReaderPullSheet, type PullSheetAsk } from "@/components/reader/reader-pull-sheet";
 import { ensureBookInCloud } from "@/lib/cloud-heal";
 import { languageOfBook, rememberBookLanguage } from "@/lib/book-language";
+import {
+  loadSpellingTable,
+  looksOldSpelling,
+  modernize,
+  toModernOffset,
+  toOriginalOffset,
+  type ModernText,
+  type SpellingTable,
+} from "@/lib/orthography";
 import { backdropClose } from "@/lib/backdrop";
 
 export const Route = createFileRoute("/reader/$bookId")({
@@ -2024,7 +2033,81 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       html.style.backgroundColor = prevBg;
     };
   }, [theme.bg]);
-  const chapter = book.chapters[chapterIndex];
+  // "Ortografia atualizada": old Portuguese editions in today's spelling.
+  // Only what is shown changes — highlights are saved against the original.
+  const oldSpelling = useMemo(
+    () =>
+      languageOfBook(book) === "pt" &&
+      looksOldSpelling(book.chapters.slice(0, 8).flatMap((c) => c.paragraphs)),
+    [book],
+  );
+  const modernOn = oldSpelling && !!settings.modernSpelling;
+  const [spellTable, setSpellTable] = useState<SpellingTable | null>(null);
+  useEffect(() => {
+    if (!modernOn || spellTable) return;
+    let alive = true;
+    loadSpellingTable()
+      .then((t) => alive && setSpellTable(t))
+      .catch(() => {
+        if (alive) toast.error("Não deu para carregar a ortografia atualizada agora.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [modernOn, spellTable]);
+  // Once per device: a book in the old spelling offers today's.
+  useEffect(() => {
+    if (!hydrated || !oldSpelling || settings.modernSpelling) return;
+    const KEY = "bookverse:spelling-hint";
+    try {
+      if (localStorage.getItem(KEY)) return;
+    } catch {
+      return;
+    }
+    const id = window.setTimeout(() => {
+      try {
+        localStorage.setItem(KEY, "seen");
+      } catch {
+        /* private mode: shown again next time, harmless */
+      }
+      toast("Grafia de época", {
+        id: "spelling-hint",
+        description:
+          "Este livro está escrito como na edição original (elle, póde). Quer ler na ortografia de hoje?",
+        duration: 12000,
+        action: {
+          label: "Atualizar",
+          onClick: () =>
+            setSettings((s) => ({ ...s, modernSpelling: true, updatedAt: Date.now() })),
+        },
+      });
+    }, 4500);
+    return () => window.clearTimeout(id);
+  }, [hydrated, oldSpelling, settings.modernSpelling]);
+  const rawChapter = book.chapters[chapterIndex];
+  const modernParas = useMemo<ModernText[] | null>(
+    () =>
+      modernOn && spellTable && rawChapter
+        ? rawChapter.paragraphs.map((p) => modernize(p, spellTable))
+        : null,
+    [modernOn, spellTable, rawChapter],
+  );
+  const chapter = useMemo(
+    () =>
+      modernParas && spellTable && rawChapter
+        ? {
+            ...rawChapter,
+            title: modernize(rawChapter.title, spellTable).text,
+            paragraphs: modernParas.map((m) => m.text),
+          }
+        : rawChapter,
+    [modernParas, spellTable, rawChapter],
+  );
+  /** Offset in the shown text → offset in the original (what is saved). */
+  const savedOffset = (pi: number, off: number, edge: "start" | "end") => {
+    const m = modernParas?.[pi];
+    return m ? toOriginalOffset(m, off, edge) : off;
+  };
   // "Luz quente à noite": warms the page by itself from 20h to 6h.
   const [nightHours, setNightHours] = useState(false);
   useEffect(() => {
@@ -2213,10 +2296,20 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     return out;
   }, [searchQuery, book.chapters]);
 
-  const chapterHighlights = useMemo(
-    () => annotations.highlights.filter((highlight) => highlight.chapterId === chapter.id),
-    [annotations.highlights, chapter.id],
-  );
+  const chapterHighlights = useMemo(() => {
+    const own = annotations.highlights.filter((highlight) => highlight.chapterId === chapter.id);
+    if (!modernParas) return own;
+    // Saved against the original text: carried over to the updated one.
+    return own.map((h) => {
+      const m = modernParas[h.paragraphIndex];
+      if (!m || !m.spans.length) return h;
+      return {
+        ...h,
+        startOffset: toModernOffset(m, h.startOffset ?? 0, "start"),
+        endOffset: h.endOffset == null ? h.endOffset : toModernOffset(m, h.endOffset, "end"),
+      };
+    });
+  }, [annotations.highlights, chapter.id, modernParas]);
   const activeHighlight = useMemo(
     () => chapterHighlights.find((highlight) => highlight.id === activeHighlightId) ?? null,
     [activeHighlightId, chapterHighlights],
@@ -2488,8 +2581,8 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           chapterId: chapter.id,
           chapterIndex,
           paragraphIndex,
-          startOffset,
-          endOffset,
+          startOffset: savedOffset(paragraphIndex, startOffset, "start"),
+          endOffset: savedOffset(paragraphIndex, endOffset, "end"),
           color,
           excerpt: paragraph.slice(startOffset, Math.min(endOffset, startOffset + 140)),
         });
@@ -4011,6 +4104,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         settings={settings}
         onChange={(patch) => setSettings((s) => ({ ...s, ...patch, updatedAt: Date.now() }))}
         theme={theme}
+        oldSpelling={oldSpelling}
       />
 
       {/* Table of contents / highlights / bookmarks */}

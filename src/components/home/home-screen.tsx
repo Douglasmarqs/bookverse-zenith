@@ -647,7 +647,7 @@ function LumiTodayCard({ pick, delay }: { pick: LumiPick; delay: number }) {
               {pick.title}
             </Link>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-muted-foreground">
-              <LangTag code={pick.lang} />
+              <LangTag code={pick.lang} author={pick.author} />
               <span>
                 {pick.author} · {formatMinutes(pick.minutes)} · {pick.mood}
               </span>
@@ -726,7 +726,7 @@ function BookTile({
       <p className="mt-2.5 truncate text-[13.5px] font-semibold tracking-[-0.01em]">{title}</p>
       {(meta || lang) && (
         <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-faint">
-          {lang && <LangTag code={lang} />}
+          {lang && <LangTag code={lang} author={author} />}
           {meta && <span className="truncate">{meta}</span>}
         </p>
       )}

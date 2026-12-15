@@ -1,0 +1,95 @@
+/**
+ * Portuguese authors (from Portugal) of the public-domain catalogue, so a
+ * book in Portuguese can say "Português de Portugal" — most of Project
+ * Gutenberg's Portuguese shelf is theirs (Camilo, Eça, Antero, Herculano…).
+ *
+ * Matched on the author's name without accents, in either order the
+ * sources write it ("Castelo Branco, Camilo" / "Camilo Castelo Branco").
+ */
+const AUTHORS: string[][] = [
+  ["castelo branco"],
+  ["queiros", "eca"],
+  ["queiroz", "eca"],
+  ["quental"],
+  ["herculano"],
+  ["garrett"],
+  ["bocage"],
+  ["camoes"],
+  ["pessoa", "fernando"],
+  ["dinis", "julio"],
+  ["diniz", "julio"],
+  ["cesario verde"],
+  ["verde", "cesario"],
+  ["florbela"],
+  ["sa-carneiro"],
+  ["almada negreiros"],
+  ["junqueiro"],
+  ["pascoais"],
+  ["brandao", "raul"],
+  ["fialho"],
+  ["vicente", "gil"],
+  ["ribeiro", "bernardim"],
+  ["oliveira martins"],
+  ["braga", "teofilo"],
+  ["pimentel", "alberto"],
+  ["rebello da silva"],
+  ["rebelo da silva"],
+  ["nobre", "antonio"],
+  ["castilho", "feliciano"],
+  ["bulhao pato"],
+  ["chagas", "pinheiro"],
+  ["ramalho ortigao"],
+  ["ortigao", "ramalho"],
+  ["pessanha"],
+  ["deus", "joao de"],
+  ["magalhaes lima"],
+  ["lima", "magalhaes"],
+  ["pina", "rui de"],
+  ["osorio", "ana de castro"],
+  ["vaz de carvalho"],
+  ["carvalho", "amalia vaz"],
+  ["silva", "rebello"],
+  ["silva", "rebelo"],
+  ["pato", "bulhao"],
+  ["gil", "augusto"],
+  ["eca", "vicente de almeida"],
+  ["coelho", "adolfo"],
+  ["silva", "possidonio"],
+  ["figueiredo", "candido de"],
+  ["braga", "alberto leal"],
+  ["costa", "jose daniel rodrigues"],
+  ["leal", "mendes"],
+  ["moreno", "bento"],
+  ["botelho", "abel"],
+  ["coelho", "trindade"],
+  ["moraes", "wenceslau"],
+  ["tolentino", "nicolau"],
+  ["gomes leal"],
+  ["leal", "gomes"],
+  ["lopes", "fernao"],
+  ["queiroz", "teixeira de"],
+  ["villa-moura"],
+  ["vila-moura"],
+  ["cordeiro", "luciano"],
+  ["sampaio", "forjaz"],
+  ["patricio", "antonio"],
+  ["verney"],
+  ["macedo", "jose agostinho"],
+  ["acursio das neves"],
+  ["neves", "acursio"],
+  ["sabugosa"],
+  ["lobo", "rodrigues"],
+  ["serpa pinto"],
+  ["pinto", "serpa"],
+  ["bandarra"],
+  ["teixeira de vasconcelos"],
+  ["vasconcelos", "teixeira de"],
+];
+
+const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+export function isPortugueseAuthor(author: string | null | undefined): boolean {
+  if (!author) return false;
+  const a = plain(author);
+  return AUTHORS.some((parts) => parts.every((p) => a.includes(p)));
+}
