@@ -522,7 +522,12 @@ function BookPage() {
             )}
             <div className="mt-3.5 flex flex-wrap gap-2">
               {copy?.language && (
-                <LangTag code={copy.language} className="!px-3 !py-1.5 !text-xs" />
+                <LangTag
+                  code={copy.language}
+                  author={author || copy.author}
+                  long
+                  className="!px-3 !py-1.5 !text-xs"
+                />
               )}
               {[
                 ...categories,

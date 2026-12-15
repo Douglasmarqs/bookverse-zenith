@@ -8,6 +8,7 @@ import {
   Focus,
   Headphones,
   MoonStar,
+  SpellCheck,
   Sun,
   Volume2,
   Waves,
@@ -45,6 +46,8 @@ interface Props {
   theme: ReaderThemeColors;
   /** Opens straight on the "Páginas" tab. */
   initialTab?: Tab;
+  /** The book is printed in an older spelling, so offer today's. */
+  oldSpelling?: boolean;
 }
 
 export const READER_THEMES: { value: ReaderTheme; label: string; bg: string; fg: string }[] = [
@@ -187,6 +190,7 @@ export function ReaderSettingsPanel({
   onChange,
   theme,
   initialTab = "aparencia",
+  oldSpelling = false,
 }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const dark = isDark(theme.bg);
@@ -489,6 +493,17 @@ export function ReaderSettingsPanel({
                       "Luz quente à noite",
                     ),
                   )}
+                  {oldSpelling &&
+                    row(
+                      SpellCheck,
+                      "Ortografia atualizada",
+                      "Grafia de hoje (elle → ele). O original fica guardado",
+                      toggle(
+                        !!settings.modernSpelling,
+                        (v) => onChange({ modernSpelling: v }),
+                        "Ortografia atualizada",
+                      ),
+                    )}
                   {row(
                     Focus,
                     "Modo foco",

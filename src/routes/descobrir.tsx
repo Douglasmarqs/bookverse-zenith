@@ -387,7 +387,7 @@ function ExploreHome() {
                       {p.author} · {formatMinutes(p.minutes)}
                     </p>
                   </div>
-                  <LangTag code={p.lang} />
+                  <LangTag code={p.lang} author={p.author} />
                 </Link>
               </li>
             ))}
@@ -822,7 +822,7 @@ function ResultRow({ book: b, q, last }: { book: CatalogBook; q: string; last: b
           </p>
           <div className="mt-1.5 flex items-center gap-2 text-xs text-faint">
             <span className="truncate">{SOURCE_LABEL[b.source]}</span>
-            <LangTag code={b.language} />
+            <LangTag code={b.language} author={b.author} />
             <span className="rounded-full bg-mint px-2 py-0.5 text-[11px] font-bold text-[#1f6b46]">
               Grátis
             </span>
