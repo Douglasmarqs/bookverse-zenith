@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { BookArt } from "@/components/book-art";
+import { CountUp, FillBar, ProgressRing } from "@/components/motion/count-up";
 import { Deferred } from "@/components/motion/deferred";
 import { LangTag } from "@/components/lang-tag";
 import { LumiTour } from "@/components/onboarding/lumi-tour";
@@ -36,6 +37,7 @@ import { subscribeLibrary, type LibraryEntry } from "@/lib/library";
 import { useDeviceBooks } from "@/lib/device-books";
 import { DISCOVER_SEARCH, getLastBookInfo, OFFLINE_UID } from "@/lib/nav";
 import { getLocalOnboarding, loadOnboarding } from "@/lib/onboarding";
+import { progressRatio } from "@/lib/progress-ratio";
 import { gutenbergReaderId } from "@/lib/public-domain";
 import {
   loadProgressLocal,
@@ -45,6 +47,7 @@ import {
 import { useRitual } from "@/lib/ritual";
 import { subscribeUserProfile, type UserProfile } from "@/lib/user-profile";
 import { CommunityTeaser } from "@/components/community/home-teaser";
+import { useStaggerOnce, type StaggerProps } from "@/hooks/use-stagger-once";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -56,57 +59,12 @@ function greeting(date: Date) {
   return "Boa noite";
 }
 
-function progressRatio(progress?: StoredReadingProgress): number {
-  if (!progress) return 0;
-  const ratio =
-    progress.overallRatio ??
-    ((progress.chapterIndex ?? 0) + (progress.scrollRatio ?? 0)) /
-      Math.max(1, progress.chapterCount ?? 1);
-  return Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
-}
-
 export function formatMinutes(min: number): string {
   const m = Math.max(1, Math.round(min));
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
   const r = m % 60;
   return r ? `${h}h ${String(r).padStart(2, "0")}min` : `${h}h`;
-}
-
-function Ring({ ratio, size = 52, stroke = 6 }: { ratio: number; size?: number; stroke?: number }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
-      className="-rotate-90"
-      aria-hidden
-    >
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke="var(--surface-2)"
-        strokeWidth={stroke}
-      />
-      <motion.circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke="var(--gold)"
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={c}
-        initial={{ strokeDashoffset: c }}
-        animate={{ strokeDashoffset: c * (1 - ratio) }}
-        transition={{ duration: 1.1, ease: EASE, delay: 0.2 }}
-      />
-    </svg>
-  );
 }
 
 export function HomeScreen({ user }: { user: User | null }) {
@@ -218,6 +176,9 @@ export function HomeScreen({ user }: { user: User | null }) {
 
   const goal = computeGoalProgress(library ?? [], goalTarget ?? 0);
   const streak = profile?.currentStreak ?? 0;
+  // Guests have no profile: their numbers are ready at once.
+  const statsReady = guest || profile !== null;
+  const stagger = useStaggerOnce("inicio", library !== null);
   const firstName =
     (profile?.displayName || user?.displayName || "").trim().split(/\s+/)[0] || "leitor";
   const ritualRatio = Math.min(1, ritual.todayMinutes / Math.max(1, ritual.goal));
@@ -303,29 +264,11 @@ export function HomeScreen({ user }: { user: User | null }) {
 
       <LumiTour uid={uid} guest={guest} ready={onboarded !== null} />
 
-      {onboarded === false && (
-        <motion.div {...rise(0.04)}>
-          <Link
-            to="/bem-vindo"
-            className="press mt-5 flex items-center gap-4 rounded-[26px] bg-accent-soft p-4 pr-5"
-          >
-            <Lumi pose="hello" size={64} shadow={false} />
-            <div className="min-w-0 flex-1">
-              <p className="font-display text-lg leading-tight">Vamos montar sua estante?</p>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                Seus gostos e seu ritmo em 20 segundos.
-              </p>
-            </div>
-            <ArrowRight className="h-5 w-5 text-gold" />
-          </Link>
-        </motion.div>
-      )}
-
       <div className="mt-5 grid gap-3 lg:mt-8 xl:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] lg:gap-5">
-        {/* Continue */}
+        {/* Continue: the one highlighted action when a book is open. */}
         <motion.div {...rise(0.06)} className="min-w-0">
           {library === null ? (
-            <div className="h-[19rem] animate-pulse rounded-[30px] bg-card" />
+            <ContinueSkeleton />
           ) : current ? (
             <ContinueCard entry={current.entry} progress={current.progress} />
           ) : (
@@ -333,14 +276,16 @@ export function HomeScreen({ user }: { user: User | null }) {
           )}
         </motion.div>
 
-        {/* Today + streak — two cards on phones, one on desktop */}
+        {/* Today + streak: two cards on phones, one on desktop */}
         <motion.div {...rise(0.12)} className="grid grid-cols-2 gap-3 lg:hidden">
           <div className="surface-card flex items-center gap-3 p-3.5">
             <div className="relative shrink-0">
-              <Ring ratio={ritualRatio} />
-              <span className="absolute inset-0 grid place-items-center font-display text-sm">
-                {Math.round(ritualRatio * 100)}%
-              </span>
+              <ProgressRing ratio={ritualRatio} />
+              <CountUp
+                value={Math.round(ritualRatio * 100)}
+                format={(n) => `${n}%`}
+                className="num absolute inset-0 grid place-items-center font-display text-sm"
+              />
             </div>
             <div className="min-w-0">
               <p className="text-sm font-bold">Hoje</p>
@@ -352,7 +297,8 @@ export function HomeScreen({ user }: { user: User | null }) {
           <div className="surface-card p-3.5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-bold">
-                {streak} {streak === 1 ? "dia" : "dias"}
+                <CountUp value={streak} ready={statsReady} className="num" />{" "}
+                {streak === 1 ? "dia" : "dias"}
               </p>
               <span className="inline-flex items-center gap-1 text-xs font-bold text-gold">
                 <Flame className="h-[15px] w-[15px]" /> seguidos
@@ -368,10 +314,12 @@ export function HomeScreen({ user }: { user: User | null }) {
           </div>
           <div className="mt-4 flex items-center gap-5">
             <div className="relative shrink-0">
-              <Ring ratio={ritualRatio} size={96} stroke={10} />
-              <span className="absolute inset-0 grid place-items-center font-display text-[22px]">
-                {Math.floor(ritual.todayMinutes)}&apos;
-              </span>
+              <ProgressRing ratio={ritualRatio} size={96} stroke={10} />
+              <CountUp
+                value={Math.floor(ritual.todayMinutes)}
+                format={(n) => `${n}'`}
+                className="num absolute inset-0 grid place-items-center font-display text-[22px]"
+              />
             </div>
             <div>
               <p className="font-display text-[28px] leading-none">
@@ -387,6 +335,25 @@ export function HomeScreen({ user }: { user: User | null }) {
         </motion.div>
       </div>
 
+      {/* Setting up tastes is a side step: it waits below the main card. */}
+      {onboarded === false && (
+        <motion.div {...rise(0.14)}>
+          <Link
+            to="/bem-vindo"
+            className="press mt-3 flex items-center gap-4 rounded-[26px] bg-accent-soft p-4 pr-5 lg:mt-5"
+          >
+            <Lumi pose="hello" size={64} shadow={false} />
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-lg leading-tight">Vamos montar sua estante?</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Seus gostos e seu ritmo em 20 segundos.
+              </p>
+            </div>
+            <ArrowRight className="h-5 w-5 text-gold" />
+          </Link>
+        </motion.div>
+      )}
+
       {/* Below the fold: built right after the first frame (see Deferred). */}
       <Deferred minHeight={560}>
         {todayPick && <LumiTodayCard pick={todayPick} delay={0.16} />}
@@ -401,7 +368,7 @@ export function HomeScreen({ user }: { user: User | null }) {
               type="button"
               onClick={() => setShuffle((n) => n + 1)}
               aria-label="Outras sugestões"
-              className="press inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-[12.5px] font-semibold"
+              className="press tap-44 inline-flex h-8 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-[12.5px] font-semibold"
             >
               <motion.span
                 key={shuffle}
@@ -416,9 +383,10 @@ export function HomeScreen({ user }: { user: User | null }) {
             </button>
           }
         >
-          {picks.slice(1).map((p) => (
+          {picks.slice(1).map((p, i) => (
             <BookTile
               key={p.gutenbergId}
+              stagger={stagger(i)}
               title={p.title}
               author={p.author}
               meta={formatMinutes(p.minutes)}
@@ -430,9 +398,10 @@ export function HomeScreen({ user }: { user: User | null }) {
 
         {shelf.length > 0 && (
           <Rail title="Na sua biblioteca" to="/biblioteca" delay={0.22}>
-            {shelf.map((e) => (
+            {shelf.map((e, i) => (
               <BookTile
                 key={e.id}
+                stagger={stagger(i)}
                 title={e.title}
                 author={e.author}
                 cover={e.cover}
@@ -565,7 +534,7 @@ function Rail({
           <Link
             to={to}
             search={to === "/descobrir" ? DISCOVER_SEARCH : undefined}
-            className="rounded-full px-1 text-[13.5px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
+            className="tap-44 rounded-full px-1 text-[13.5px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
           >
             Ver tudo
           </Link>
@@ -596,7 +565,7 @@ function Rail({
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.45, ease: EASE }}
         style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
-        className="rail-flow no-scrollbar -mx-4 flex snap-x scroll-pl-4 gap-3.5 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-3 sm:-mx-6 sm:scroll-pl-6 sm:px-6 md:snap-mandatory lg:mx-0 lg:scroll-pl-0 lg:gap-5 lg:px-0"
+        className="rail-flow no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-pl-4 gap-3.5 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-3 sm:-mx-6 sm:scroll-pl-6 sm:px-6 lg:mx-0 lg:scroll-pl-0 lg:gap-5 lg:px-0"
       >
         {children}
       </motion.div>
@@ -642,7 +611,7 @@ function LumiTodayCard({ pick, delay }: { pick: LumiPick; delay: number }) {
             <Link
               to="/reader/$bookId"
               params={{ bookId: gutenbergReaderId(pick.gutenbergId) }}
-              className="mt-1 block font-display text-[20px] leading-tight hover:underline"
+              className="tap-44 mt-1 block font-display text-[20px] leading-tight hover:underline"
             >
               {pick.title}
             </Link>
@@ -661,7 +630,7 @@ function LumiTodayCard({ pick, delay }: { pick: LumiPick; delay: number }) {
           <Link
             to="/reader/$bookId"
             params={{ bookId: gutenbergReaderId(pick.gutenbergId) }}
-            className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-foreground px-4 text-[13px] font-semibold text-background"
+            className="press tap-44 inline-flex h-9 items-center gap-1.5 rounded-full bg-card px-4 text-[13px] font-semibold shadow-[inset_0_0_0_1px_var(--border)]"
           >
             <BookOpen className="h-4 w-4" /> Ler agora
           </Link>
@@ -675,18 +644,18 @@ function LumiTodayCard({ pick, delay }: { pick: LumiPick; delay: number }) {
                 initialPrompt: `Sem spoilers: por que eu deveria ler “${pick.title}”, de ${pick.author}? O que observar enquanto leio?`,
               })
             }
-            className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-card px-3.5 text-[13px] font-semibold shadow-[inset_0_0_0_1px_var(--border)]"
+            className="press tap-44 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-foreground/80"
           >
             <Sparkles className="h-3.5 w-3.5 text-gold" /> Por que ler?
           </button>
         </div>
-        <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 sm:-mx-5 sm:px-5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
+        <div className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 py-1.5 sm:-mx-5 sm:px-5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
           {LUMI_CHIPS.map((c) => (
             <button
               key={c.label}
               type="button"
               onClick={() => openLumiPanel({ topic: "general", initialPrompt: c.prompt })}
-              className="press shrink-0 rounded-full border border-gold/30 bg-card/60 px-3 py-1.5 text-[12.5px] font-semibold text-foreground/80"
+              className="press tap-44 shrink-0 rounded-full border border-gold/30 bg-card/60 px-3 py-1.5 text-[12.5px] font-semibold text-foreground/80"
             >
               {c.label}
             </button>
@@ -712,6 +681,7 @@ function BookTile({
   meta,
   readerId,
   lang,
+  stagger,
 }: {
   title: string;
   author?: string;
@@ -719,9 +689,12 @@ function BookTile({
   meta?: string;
   readerId?: string;
   lang?: string | null;
+  stagger?: StaggerProps;
 }) {
+  // The cascade runs on an inner block: the tile itself carries the
+  // rail's scroll-driven depth animation.
   const inner = (
-    <>
+    <div {...stagger}>
       <BookArt title={title} author={author} cover={cover} live />
       <p className="mt-2.5 truncate text-[13.5px] font-semibold tracking-[-0.01em]">{title}</p>
       {(meta || lang) && (
@@ -730,7 +703,7 @@ function BookTile({
           {meta && <span className="truncate">{meta}</span>}
         </p>
       )}
-    </>
+    </div>
   );
   const cls = "press w-[104px] shrink-0 snap-start lg:w-[132px]";
   return readerId ? (
@@ -804,24 +777,21 @@ function ContinueCard({
           </p>
           <div className="hidden flex-1 lg:block" />
           <div className="mt-3.5 flex items-center gap-2.5 text-[12.5px] font-semibold">
-            <div
-              className="h-1 flex-1 overflow-hidden rounded-full"
+            <FillBar
+              ratio={ratio}
+              min={ratio > 0 ? 0.02 : 0}
+              delay={250}
+              className="h-1 flex-1 rounded-full"
               style={{ background: "color-mix(in srgb, currentColor 18%, transparent)" }}
-            >
-              <motion.div
-                className="h-full rounded-full"
-                style={{ background: "var(--b-hl)" }}
-                initial={{ width: 0 }}
-                animate={{ width: `${pct}%` }}
-                transition={{ duration: 1, ease: EASE, delay: 0.3 }}
-              />
-            </div>
-            <span className="lg:hidden">{pct}%</span>
-            <span className="hidden lg:inline">
-              {pct}%
-              {mine?.bookMinutesLeft != null
-                ? ` · ${formatMinutes(mine.bookMinutesLeft)} restantes`
-                : ""}
+              fillStyle={{ background: "var(--b-hl)" }}
+            />
+            <span>
+              <CountUp value={pct} delay={250} format={(n) => `${n}%`} className="num" />
+              {mine?.bookMinutesLeft != null && (
+                <span className="hidden lg:inline">
+                  {` · ${formatMinutes(mine.bookMinutesLeft)} restantes`}
+                </span>
+              )}
             </span>
           </div>
           <div className="mt-4 hidden gap-2.5 lg:flex">
@@ -876,10 +846,45 @@ function ContinueButtons({
   );
 }
 
+/** Same shape and size as ContinueCard, so nothing jumps when it loads. */
+function ContinueSkeleton() {
+  const bar = "animate-pulse rounded-full bg-surface-2";
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Carregando sua leitura"
+      className="relative overflow-hidden rounded-[30px] bg-card p-[18px] shadow-[inset_0_0_0_1px_var(--border)] lg:flex lg:h-full lg:gap-7 lg:p-7"
+    >
+      <div className="relative flex items-end gap-4 lg:contents">
+        <div className="w-24 shrink-0 lg:w-[150px]">
+          <div className="aspect-[2/3] animate-pulse rounded-[4px_8px_8px_4px] bg-surface-2" />
+        </div>
+        <div className="min-w-0 flex-1 pb-0.5 lg:flex lg:flex-col">
+          <div className={`h-3 w-28 ${bar}`} />
+          <div className={`mt-3 h-6 w-[90%] ${bar} lg:h-9`} />
+          <div className={`mt-2 h-6 w-[60%] ${bar} lg:h-9`} />
+          <div className={`mt-3 h-3.5 w-32 ${bar}`} />
+          <div className="hidden flex-1 lg:block" />
+          <div className={`mt-4 h-1 w-full ${bar}`} />
+          <div className="mt-4 hidden gap-2.5 lg:flex">
+            <div className={`h-12 w-48 ${bar}`} />
+            <div className={`h-12 w-28 ${bar}`} />
+          </div>
+        </div>
+      </div>
+      <div className="relative mt-4 flex gap-2 lg:hidden">
+        <div className={`h-12 flex-1 ${bar}`} />
+        <div className={`h-12 w-12 ${bar}`} />
+      </div>
+      <div className={`mx-auto mt-[15px] h-3 w-52 ${bar} lg:hidden`} />
+    </div>
+  );
+}
+
 function StartCard() {
   return (
     <div className="surface-card relative flex h-full flex-col items-center overflow-hidden p-6 text-center lg:flex-row lg:gap-8 lg:p-8 lg:text-left">
-      <Lumi pose="reading" size={150} bob />
+      <Lumi pose="reading" size={112} bob />
       <div className="min-w-0 flex-1">
         <h2 className="mt-3 text-[26px] leading-tight lg:mt-0 lg:text-[34px]">
           Seu próximo livro começa aqui

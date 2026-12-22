@@ -18,6 +18,8 @@ import {
 import type { User } from "firebase/auth";
 
 import { Lumi } from "@/components/brand/lumi";
+import { CountUp, FillBar } from "@/components/motion/count-up";
+import { useStaggerOnce, type StaggerProps } from "@/hooks/use-stagger-once";
 import { UserAvatar } from "@/components/user-avatar";
 import { useAccount } from "@/hooks/use-auth-user";
 import { getLevelInfo } from "@/lib/achievements";
@@ -47,18 +49,37 @@ function VocePage() {
   return <MemberVoce user={user} />;
 }
 
+/** Mirrors MemberVoce's first screen (header, avatar, streak, rhythm). */
 function VoceSkeleton() {
+  const block = "animate-pulse bg-surface-2";
   return (
     <div
-      className="mx-auto max-w-3xl px-4 pt-[calc(env(safe-area-inset-top)+0.875rem)] lg:pt-10"
+      className="mx-auto max-w-3xl pb-10 pt-[calc(env(safe-area-inset-top)+0.875rem)] lg:pt-10 xl:max-w-6xl"
       aria-busy="true"
+      aria-label="Carregando seu perfil"
     >
-      <div className="mx-[6px] mt-2 h-11 w-32 animate-pulse rounded-xl bg-surface-2" />
-      <div className="mt-6 flex items-center gap-4 px-[6px]">
-        <div className="h-[62px] w-[62px] animate-pulse rounded-full bg-surface-2" />
-        <div className="h-5 w-40 animate-pulse rounded bg-surface-2" />
+      <div className="flex items-center justify-between px-[22px] pt-2">
+        <div className={`h-11 w-28 rounded-xl ${block} lg:h-14`} />
+        <div className={`h-[46px] w-[46px] rounded-full ${block}`} />
       </div>
-      <div className="mt-5 h-[300px] animate-pulse rounded-[30px] bg-surface-2" />
+      <div className="mt-5 flex items-center gap-4 px-[22px]">
+        <div className={`h-[62px] w-[62px] shrink-0 rounded-full ${block}`} />
+        <div className="min-w-0 flex-1">
+          <div className={`h-5 w-40 rounded ${block}`} />
+          <div className={`mt-2 h-4 w-32 rounded ${block}`} />
+        </div>
+      </div>
+      <div className="xl:mt-3 xl:grid xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] xl:items-start">
+        <div className="min-w-0">
+          <div className={`mx-4 mt-5 h-[262px] rounded-[30px] ${block}`} />
+          <div className={`mx-4 mt-3 h-[208px] rounded-[30px] ${block}`} />
+        </div>
+        <div className="mx-4 mt-3 grid grid-cols-3 gap-2.5 xl:mt-5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={`h-[82px] rounded-[24px] ${block}`} />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -137,6 +158,7 @@ function MemberVoce({ user }: { user: User }) {
     lastWeekTotal > 0 ? Math.round(((weekTotal - lastWeekTotal) / lastWeekTotal) * 100) : null;
 
   const goalProgress = goal ? computeGoalProgress(library, goal) : null;
+  const stagger = useStaggerOnce("voce", ready);
   const rise = (d: number) =>
     reduce
       ? {}
@@ -194,7 +216,8 @@ function MemberVoce({ user }: { user: User }) {
               <Flame className="h-4 w-4" strokeWidth={2.2} /> Sequência
             </p>
             <p className="mt-1.5 font-display text-[52px] leading-none tracking-[-0.04em] sm:text-[58px]">
-              {streak} {streak === 1 ? "dia" : "dias"}
+              <CountUp value={streak} ready={ready} className="num" />{" "}
+              {streak === 1 ? "dia" : "dias"}
             </p>
             <p className="mt-2.5 text-[15px] text-white/90">
               {streak === 0
@@ -214,10 +237,34 @@ function MemberVoce({ user }: { user: User }) {
         <div className="min-w-0 xl:[&>*:first-child]:mt-5">
           {/* Stats */}
           <motion.div {...rise(0.1)} className="mx-4 mt-3 grid grid-cols-3 gap-2.5">
-            <Stat value={`${Math.floor(yearMinutes / 60)}h`} label={`lidas em ${year}`} />
-            <Stat value={nf.format(profile?.pagesRead ?? 0)} label="páginas" />
             <Stat
-              value={nf.format(profile?.booksCompleted ?? 0)}
+              value={
+                <CountUp
+                  value={Math.floor(yearMinutes / 60)}
+                  ready={ready}
+                  format={(n) => `${nf.format(n)}h`}
+                />
+              }
+              label={`lidas em ${year}`}
+            />
+            <Stat
+              value={
+                <CountUp
+                  value={profile?.pagesRead ?? 0}
+                  ready={ready}
+                  format={(n) => nf.format(n)}
+                />
+              }
+              label="páginas"
+            />
+            <Stat
+              value={
+                <CountUp
+                  value={profile?.booksCompleted ?? 0}
+                  ready={ready}
+                  format={(n) => nf.format(n)}
+                />
+              }
               label={(profile?.booksCompleted ?? 0) === 1 ? "livro lido" : "livros lidos"}
             />
           </motion.div>
@@ -231,7 +278,7 @@ function MemberVoce({ user }: { user: User }) {
                 {delta !== null && ` · ${delta >= 0 ? "+" : ""}${delta}%`}
               </p>
             </div>
-            <WeekBars week={ritual.week} />
+            <WeekBars week={ritual.week} reduce={!!reduce} />
             <button
               type="button"
               onClick={() =>
@@ -272,12 +319,12 @@ function MemberVoce({ user }: { user: User }) {
                         ? ` · ${goalProgress.perMonthNeeded} por mês para chegar lá`
                         : " · meta batida!"}
                     </p>
-                    <div className="mt-2 h-[5px] overflow-hidden rounded-full bg-accent-soft">
-                      <div
-                        className="h-full rounded-full bg-gold"
-                        style={{ width: `${Math.max(3, goalProgress.percent)}%` }}
-                      />
-                    </div>
+                    <FillBar
+                      ratio={goalProgress.percent / 100}
+                      min={0.03}
+                      className="mt-2 h-[5px] rounded-full bg-accent-soft"
+                      fillClassName="bg-gold"
+                    />
                   </>
                 ) : (
                   <p className="mt-0.5 text-[13px] text-muted-foreground">
@@ -292,6 +339,7 @@ function MemberVoce({ user }: { user: User }) {
           <motion.ul {...rise(0.25)} className="surface-card mx-4 mt-3 px-4">
             <Row
               to="/desafios"
+              stagger={stagger(0)}
               icon={Trophy}
               tint="var(--butter)"
               label="Desafios e conquistas"
@@ -299,6 +347,7 @@ function MemberVoce({ user }: { user: User }) {
             />
             <Row
               to="/diario"
+              stagger={stagger(1)}
               icon={NotebookPen}
               tint="var(--lilac)"
               label="Diário de leitura"
@@ -306,6 +355,7 @@ function MemberVoce({ user }: { user: User }) {
             />
             <Row
               to="/comunidade"
+              stagger={stagger(2)}
               icon={MessagesSquare}
               tint="var(--mint)"
               label="Comunidade"
@@ -313,6 +363,7 @@ function MemberVoce({ user }: { user: User }) {
             />
             <Row
               to="/indicacoes"
+              stagger={stagger(3)}
               icon={MessageCircleHeart}
               tint="var(--peach)"
               label="Indicações"
@@ -320,6 +371,7 @@ function MemberVoce({ user }: { user: User }) {
             />
             <Row
               to="/ranking"
+              stagger={stagger(4)}
               icon={Users}
               tint="var(--sky)"
               label="Ranking"
@@ -327,14 +379,16 @@ function MemberVoce({ user }: { user: User }) {
             />
             <Row
               to="/downloads"
+              stagger={stagger(5)}
               icon={Download}
               tint="var(--mint)"
               label="Downloads e arquivos"
               hint="livros neste aparelho"
             />
-            <InstallRow />
+            <InstallRow stagger={stagger(6)} />
             <Row
               to="/ajustes"
+              stagger={stagger(7)}
               icon={Settings}
               tint="var(--surface-2)"
               label="Ajustes"
@@ -350,7 +404,7 @@ function MemberVoce({ user }: { user: User }) {
 
 /* ------------------------------- pieces -------------------------------- */
 
-function Stat({ value, label }: { value: string; label: string }) {
+function Stat({ value, label }: { value: React.ReactNode; label: string }) {
   return (
     <div className="surface-card min-w-0 rounded-[24px] px-3 py-3.5">
       <p className="num font-display text-[26px] leading-none tracking-[-0.03em]">{value}</p>
@@ -521,8 +575,10 @@ function Heatmap({ days, goal }: { days: RitualDays; goal: number }) {
 
 function WeekBars({
   week,
+  reduce,
 }: {
   week: { key: string; label: string; minutes: number; today: boolean }[];
+  reduce: boolean;
 }) {
   const max = Math.max(1, ...week.map((d) => d.minutes));
   return (
@@ -533,7 +589,7 @@ function WeekBars({
           <div key={d.key} className="flex flex-col items-center">
             <div className="flex h-[108px] w-full items-end">
               <motion.div
-                initial={{ height: 20 }}
+                initial={reduce ? false : { height: 20 }}
                 animate={{ height: h }}
                 transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
                 title={`${d.minutes} min`}
@@ -553,12 +609,12 @@ function WeekBars({
 }
 
 /** "Instalar o app" — hidden when already running installed. */
-function InstallRow() {
+function InstallRow({ stagger }: { stagger?: StaggerProps }) {
   const [show, setShow] = useState(false);
   useEffect(() => setShow(!isStandalone()), []);
   if (!show) return null;
   return (
-    <li className="border-b border-border">
+    <li className="border-b border-border" {...stagger}>
       <button
         type="button"
         onClick={openInstallSheet}
@@ -586,6 +642,7 @@ function Row({
   label,
   hint,
   last,
+  stagger,
 }: {
   to:
     | "/desafios"
@@ -600,9 +657,10 @@ function Row({
   label: string;
   hint: string;
   last?: boolean;
+  stagger?: StaggerProps;
 }) {
   return (
-    <li className={last ? "" : "border-b border-border"}>
+    <li className={last ? "" : "border-b border-border"} {...stagger}>
       <Link to={to} className="press flex items-center gap-3.5 py-3">
         <span
           className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] text-[#131313] dark:text-foreground"

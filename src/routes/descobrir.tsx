@@ -46,6 +46,8 @@ import { COLLECTIONS, collectionById, pinnedCopy, type Collection } from "@/lib/
 import { picksFor } from "@/lib/editorial";
 import { afterPaint, coverIn, flyToLibrary, playBookOpen } from "@/lib/book-motion";
 import { LumiAskBar } from "@/components/lumi-ask-bar";
+import { useStaggerOnce } from "@/hooks/use-stagger-once";
+import { openLumiPanel } from "@/lib/lumi-panel-store";
 import { LangTag } from "@/components/lang-tag";
 import { slugFor } from "@/lib/library";
 import { gutenbergReaderId } from "@/lib/public-domain";
@@ -185,7 +187,7 @@ function SearchField({
             onChange("");
             ref.current?.focus();
           }}
-          className="grid h-[22px] w-[22px] place-items-center rounded-full bg-secondary"
+          className="tap-44 grid h-[22px] w-[22px] place-items-center rounded-full bg-secondary"
         >
           <X className="h-3 w-3" strokeWidth={2.6} />
         </button>
@@ -206,7 +208,7 @@ function SearchField({
             setListening(true);
             r.start();
           }}
-          className={`grid h-8 w-8 place-items-center rounded-full ${listening ? "bg-accent-soft text-gold" : "text-faint"}`}
+          className={`tap-44 grid h-8 w-8 place-items-center rounded-full ${listening ? "bg-accent-soft text-gold" : "text-faint"}`}
         >
           <Mic className="h-5 w-5" strokeWidth={2} />
         </button>
@@ -293,7 +295,7 @@ function ExploreHome() {
 
       <motion.div
         {...rise(0.04)}
-        className="no-scrollbar mt-3.5 flex gap-2 overflow-x-auto px-[22px] lg:px-10"
+        className="no-scrollbar mt-2.5 flex gap-2 overflow-x-auto px-[22px] py-1 lg:px-10"
       >
         {chips.map((c, i) => (
           <button
@@ -301,7 +303,7 @@ function ExploreHome() {
             type="button"
             data-on={i === 0}
             onClick={() => c.to && void navigate({ to: "/descobrir", search: { categoria: c.to } })}
-            className="chip shrink-0"
+            className="chip tap-44 shrink-0"
           >
             {c.label}
           </button>
@@ -365,33 +367,7 @@ function ExploreHome() {
               Clássicos grátis
             </span>
           </div>
-          <ol className="flex flex-col gap-3 px-[22px] lg:grid lg:grid-cols-2 lg:gap-x-10 lg:px-10">
-            {trend.map((p, i) => (
-              <li key={p.gutenbergId}>
-                <Link
-                  {...bookHref({
-                    title: p.title,
-                    author: p.author,
-                    source: "gutenberg",
-                    id: String(p.gutenbergId),
-                  })}
-                  className="press flex items-center gap-3.5"
-                >
-                  <span className="w-[22px] font-display text-[30px] text-faint">{i + 1}</span>
-                  <div className="w-[46px] shrink-0">
-                    <BookArt title={p.title} author={p.author} showText={false} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-semibold">{p.title}</p>
-                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
-                      {p.author} · {formatMinutes(p.minutes)}
-                    </p>
-                  </div>
-                  <LangTag code={p.lang} author={p.author} />
-                </Link>
-              </li>
-            ))}
-          </ol>
+          <TrendList trend={trend} />
         </motion.section>
 
         {/* More collections */}
@@ -449,6 +425,40 @@ function ExploreHome() {
         </motion.section>
       </Deferred>
     </div>
+  );
+}
+
+/** "Em alta": cascades in on the first visit of the session only. */
+function TrendList({ trend }: { trend: ReturnType<typeof picksFor> }) {
+  const stagger = useStaggerOnce("explorar", true);
+  return (
+    <ol className="flex flex-col gap-3 px-[22px] lg:grid lg:grid-cols-2 lg:gap-x-10 lg:px-10">
+      {trend.map((p, i) => (
+        <li key={p.gutenbergId} {...stagger(i)}>
+          <Link
+            {...bookHref({
+              title: p.title,
+              author: p.author,
+              source: "gutenberg",
+              id: String(p.gutenbergId),
+            })}
+            className="press flex items-center gap-3.5"
+          >
+            <span className="w-[22px] font-display text-[30px] text-faint">{i + 1}</span>
+            <div className="w-[46px] shrink-0">
+              <BookArt title={p.title} author={p.author} showText={false} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] font-semibold">{p.title}</p>
+              <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                {p.author} · {formatMinutes(p.minutes)}
+              </p>
+            </div>
+            <LangTag code={p.lang} author={p.author} />
+          </Link>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -531,6 +541,7 @@ function SearchView({ initial, fonte }: { initial: string; fonte?: CatalogSource
   const [lang, setLang] = useState<"pt" | "en" | null>(null);
   const [sources, setSources] = useState<Set<CatalogSource>>(new Set(fonte ? [fonte] : []));
   const [order, setOrder] = useState<"relevancia" | "az">("relevancia");
+  const [moreFilters, setMoreFilters] = useState(!!fonte);
   const downloads = useDownloads();
 
   // Debounced live search; the URL follows so Back works.
@@ -588,6 +599,16 @@ function SearchView({ initial, fonte }: { initial: string; fonte?: CatalogSource
     return best && best[1] >= 2 ? { name: best[0], count: best[1] } : null;
   }, [results, q]);
 
+  const searching = q.trim().length >= 2;
+  // Still waiting with nothing to show: keep the result-shaped placeholders.
+  const loading = searching && (results === null || (pending > 0 && shown.length === 0));
+  const filtersOn = lang !== null || (!fonte && sources.size > 0);
+  const stagger = useStaggerOnce("explorar-busca", !loading && shown.length > 0);
+  const clearFilters = () => {
+    setLang(null);
+    setSources(new Set(fonte ? [fonte] : []));
+  };
+
   const toggleSource = (s: CatalogSource) =>
     setSources((prev) => {
       const next = new Set(prev);
@@ -629,41 +650,55 @@ function SearchView({ initial, fonte }: { initial: string; fonte?: CatalogSource
             placeholder={fonte ? `Buscar no ${SOURCE_LABEL[fonte]}…` : undefined}
           />
         </div>
-        <Link to="/descobrir" search={{}} className="shrink-0 text-[15px] font-semibold">
+        <Link to="/descobrir" search={{}} className="tap-44 shrink-0 text-[15px] font-semibold">
           Cancelar
         </Link>
       </div>
 
-      <div className="no-scrollbar mt-3.5 flex gap-2 overflow-x-auto px-4 lg:px-10">
-        <span className="chip shrink-0 px-3" aria-hidden>
-          <SlidersHorizontal className="h-4 w-4" />
-        </span>
+      {/* Few choices at a time: language first; the archives behind "Acervos". */}
+      <div className="no-scrollbar mt-2.5 flex gap-2 overflow-x-auto px-4 py-1 lg:px-10">
         <span className="chip shrink-0" data-on="true">
           <Check className="h-3.5 w-3.5" strokeWidth={2.6} /> Grátis
         </span>
         <button
           type="button"
-          className="chip shrink-0"
+          className="chip tap-44 shrink-0"
           data-on={lang === "pt"}
+          aria-pressed={lang === "pt"}
           onClick={() => setLang(lang === "pt" ? null : "pt")}
         >
           Português
         </button>
         <button
           type="button"
-          className="chip shrink-0"
+          className="chip tap-44 shrink-0"
           data-on={lang === "en"}
+          aria-pressed={lang === "en"}
           onClick={() => setLang(lang === "en" ? null : "en")}
         >
           Inglês
         </button>
+        {!fonte && (
+          <button
+            type="button"
+            className="chip tap-44 shrink-0"
+            data-on={sources.size > 0}
+            aria-expanded={moreFilters}
+            onClick={() => setMoreFilters((v) => !v)}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            Acervos{sources.size > 0 ? ` · ${sources.size}` : ""}
+          </button>
+        )}
         {!fonte &&
+          moreFilters &&
           SOURCES.map((s) => (
             <button
               key={s}
               type="button"
-              className="chip shrink-0"
+              className="chip tap-44 shrink-0"
               data-on={sources.has(s)}
+              aria-pressed={sources.has(s)}
               onClick={() => toggleSource(s)}
             >
               {SOURCE_LABEL[s].replace("Project ", "")}
@@ -671,71 +706,85 @@ function SearchView({ initial, fonte }: { initial: string; fonte?: CatalogSource
           ))}
       </div>
 
-      {author && !fonte && (
-        <div className="surface-card mx-4 mt-4 flex items-center gap-3.5 p-3.5 lg:mx-10">
-          <span className="grid h-[54px] w-[54px] shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#1d4a37,#3f7a5e)] font-display text-[19px] text-[#f4ebd6]">
-            {author.name
-              .split(" ")
-              .filter((w) => w.length > 2)
-              .slice(0, 2)
-              .map((w) => w[0])
-              .join("")
-              .toUpperCase()}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="eyebrow">Autor</p>
-            <p className="mt-1 truncate text-[16.5px] font-bold">{author.name}</p>
-            <p className="mt-0.5 text-[13px] text-muted-foreground">
-              {author.count} obras encontradas
+      {searching && (
+        <div className="mx-[22px] mb-2.5 mt-[18px] flex min-h-[44px] items-center justify-between gap-3 lg:mx-10">
+          {loading ? (
+            <p className="flex min-w-0 items-center gap-2.5 font-display text-lg" role="status">
+              <LumiFace size={30} bg="#2a2a30" />
+              <span className="truncate">Lumi está procurando…</span>
             </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setQ(author.name)}
-            className="btn-ghost shrink-0 px-4 py-2 text-sm"
-          >
-            Ver obras
-          </button>
-        </div>
-      )}
-
-      {q.trim().length >= 2 && (
-        <div className="mx-[22px] mb-2.5 mt-[22px] flex items-baseline justify-between lg:mx-10">
-          <p className="font-display text-lg">
-            {results === null || (pending > 0 && shown.length === 0)
-              ? "Buscando nos acervos…"
-              : `${shown.length} ${shown.length === 1 ? "livro" : "livros"}`}
-          </p>
-          <button
-            type="button"
-            onClick={() => setOrder(order === "relevancia" ? "az" : "relevancia")}
-            className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-muted-foreground"
-          >
-            {order === "relevancia" ? "Mais relevantes" : "A–Z"} <ChevronDown className="h-4 w-4" />
-          </button>
+          ) : (
+            <p className="font-display text-lg">
+              {shown.length} {shown.length === 1 ? "livro" : "livros"}
+            </p>
+          )}
+          {!loading && shown.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setOrder(order === "relevancia" ? "az" : "relevancia")}
+              className="tap-44 inline-flex shrink-0 items-center gap-1 text-[13.5px] font-semibold text-muted-foreground"
+            >
+              {order === "relevancia" ? "Mais relevantes" : "A–Z"}{" "}
+              <ChevronDown className="h-4 w-4" />
+            </button>
+          )}
         </div>
       )}
 
       <div className="px-4 lg:px-10">
-        {results === null && q.trim().length >= 2 && (
-          <>
-            <LumiSearching />
-            <ResultSkeleton />
-          </>
+        {/* Inside the results box, so the list below it never shifts. */}
+        {author && !fonte && !loading && (
+          <div className="surface-card mb-3 flex items-center gap-3.5 p-3.5">
+            <span className="grid h-[54px] w-[54px] shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,#1d4a37,#3f7a5e)] font-display text-[19px] text-[#f4ebd6]">
+              {author.name
+                .split(" ")
+                .filter((w) => w.length > 2)
+                .slice(0, 2)
+                .map((w) => w[0])
+                .join("")
+                .toUpperCase()}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="eyebrow">Autor</p>
+              <p className="mt-1 truncate text-[16.5px] font-bold">{author.name}</p>
+              <p className="mt-0.5 text-[13px] text-muted-foreground">
+                {author.count} obras encontradas
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setQ(author.name)}
+              className="btn-ghost tap-44 shrink-0 px-4 py-2 text-sm"
+            >
+              Ver obras
+            </button>
+          </div>
         )}
-        {results !== null && shown.length === 0 && pending === 0 && <NoResults q={q} />}
+        {loading && <ResultSkeleton />}
+        {!loading && searching && shown.length === 0 && pending === 0 && (
+          <NoResults
+            q={q}
+            filtered={filtersOn && (results?.length ?? 0) > 0}
+            onClear={clearFilters}
+          />
+        )}
         <ul>
           {shown.map((b, i) => (
-            <ResultRow key={b.key} book={b} q={q} last={i === shown.length - 1} />
+            <ResultRow
+              key={b.key}
+              book={b}
+              q={q}
+              last={i === shown.length - 1}
+              stagger={stagger(i)}
+            />
           ))}
         </ul>
-        {results !== null && pending > 0 && shown.length === 0 && <LumiSearching />}
         {results !== null && pending > 0 && shown.length > 0 && (
           <p className="flex items-center justify-center gap-2 py-4 text-xs font-semibold text-faint">
             <Loader2 className="h-3.5 w-3.5 animate-spin" /> Consultando mais acervos…
           </p>
         )}
-        {q.trim().length < 2 && !fonte && (
+        {!searching && !fonte && (
           <p className="mt-10 text-center text-sm text-muted-foreground">
             Digite o nome de um livro ou autor.
           </p>
@@ -779,7 +828,17 @@ function highlight(text: string, q: string) {
   );
 }
 
-function ResultRow({ book: b, q, last }: { book: CatalogBook; q: string; last: boolean }) {
+function ResultRow({
+  book: b,
+  q,
+  last,
+  stagger,
+}: {
+  book: CatalogBook;
+  q: string;
+  last: boolean;
+  stagger?: ReturnType<ReturnType<typeof useStaggerOnce>>;
+}) {
   const navigate = useNavigate();
   const downloads = useDownloads();
   const state = downloads.get(b.key);
@@ -810,6 +869,7 @@ function ResultRow({ book: b, q, last }: { book: CatalogBook; q: string; last: b
   return (
     <li
       className={`flex items-center gap-3.5 px-1.5 py-2.5 ${last ? "" : "border-b border-border"}`}
+      {...stagger}
     >
       <Link {...bookHref(b)} className="flex min-w-0 flex-1 items-center gap-3.5">
         <div className="w-[54px] shrink-0">
@@ -857,7 +917,7 @@ function ResultRow({ book: b, q, last }: { book: CatalogBook; q: string; last: b
         <button
           type="button"
           onClick={(e) => void act(e.currentTarget.closest("li"))}
-          className="press inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
+          className="press tap-44 inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
         >
           {ready ? (
             "Ler"
@@ -872,47 +932,76 @@ function ResultRow({ book: b, q, last }: { book: CatalogBook; q: string; last: b
   );
 }
 
-/** M4 · "Lumi está procurando…" while the catalogues answer. */
-function LumiSearching() {
-  return (
-    <div className="mb-2 flex items-center gap-4 rounded-[24px] bg-card px-4 py-3 shadow-[inset_0_0_0_1px_var(--border)]">
-      <Lumi pose="thinking" size={64} bob />
-      <div className="min-w-0 flex-1">
-        <p className="eyebrow">Carregando</p>
-        <p className="mt-1 text-[15.5px] font-bold">Lumi está procurando…</p>
-        <div className="mt-2 h-[5px] overflow-hidden rounded-full bg-accent-soft">
-          <div className="h-full w-1/3 animate-[lumi-search_1.2s_ease-in-out_infinite] rounded-full bg-gold" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function ResultSkeleton() {
+  // Same rows as ResultRow (2:3 cover of 54 px, the book's corners), so the
+  // results take their place without anything moving.
   return (
-    <ul aria-busy="true">
-      {Array.from({ length: 5 }, (_, i) => (
+    <ul aria-hidden>
+      {Array.from({ length: 6 }, (_, i) => (
         <li key={i} className="flex items-center gap-3.5 border-b border-border px-1.5 py-2.5">
-          <div className="aspect-[2/3] w-[54px] animate-pulse rounded-[4px_8px_8px_4px] bg-secondary" />
-          <div className="flex-1 space-y-2">
-            <div className="h-3.5 w-2/3 animate-pulse rounded bg-secondary" />
-            <div className="h-3 w-1/3 animate-pulse rounded bg-secondary" />
+          <div className="w-[54px] shrink-0">
+            <div className="aspect-[2/3] animate-pulse rounded-[4px_8px_8px_4px] bg-secondary" />
           </div>
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="h-4 w-2/3 animate-pulse rounded bg-secondary" />
+            <div className="h-3 w-1/3 animate-pulse rounded bg-secondary" />
+            <div className="h-3 w-1/2 animate-pulse rounded bg-secondary" />
+          </div>
+          <div className="h-[38px] w-[72px] shrink-0 animate-pulse rounded-full bg-secondary" />
         </li>
       ))}
     </ul>
   );
 }
 
-function NoResults({ q }: { q: string }) {
+function NoResults({
+  q,
+  filtered,
+  onClear,
+}: {
+  q: string;
+  /** There are results, hidden by the language or archive filters. */
+  filtered: boolean;
+  onClear: () => void;
+}) {
+  if (filtered)
+    return (
+      <div className="flex flex-col items-center pb-10 pt-4 text-center">
+        <Lumi pose="thinking" size={104} />
+        <p className="mt-1 font-display text-2xl">Nenhum livro com esses filtros</p>
+        <p className="mt-2 max-w-xs text-sm text-muted-foreground">
+          Há resultados para “{q.trim()}” em outros idiomas ou acervos.
+        </p>
+        <button type="button" onClick={onClear} className="btn-primary mt-5">
+          Limpar filtros
+        </button>
+      </div>
+    );
   return (
-    <div className="flex flex-col items-center py-10 text-center">
-      <Lumi pose="oops" size={150} />
-      <p className="font-display text-2xl">Nada por aqui</p>
+    <div className="flex flex-col items-center pb-10 pt-4 text-center">
+      <Lumi pose="oops" size={104} />
+      <p className="mt-1 font-display text-2xl">Nada por aqui</p>
       <p className="mt-2 max-w-xs text-sm text-muted-foreground">
-        Não encontramos “{q}” nos acervos grátis. Tente o nome do autor ou outra grafia — livros
-        recentes não são de domínio público.
+        Não encontramos “{q.trim()}” nos acervos grátis. Confira a grafia ou busque pelo autor.
+        Livros recentes não são de domínio público.
       </p>
+      <div className="mt-5 flex flex-col items-center gap-2.5 sm:flex-row">
+        <button
+          type="button"
+          onClick={() =>
+            openLumiPanel({
+              topic: "general",
+              initialPrompt: `Procurei “${q.trim()}” e não achei. Me indique livros de domínio público (grátis) parecidos, com uma frase sobre cada um.`,
+            })
+          }
+          className="btn-primary"
+        >
+          Pedir sugestões à Lumi
+        </button>
+        <Link to="/descobrir" search={{}} className="btn-ghost">
+          Ver coleções
+        </Link>
+      </div>
     </div>
   );
 }
