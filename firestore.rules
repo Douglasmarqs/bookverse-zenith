@@ -44,6 +44,16 @@ service cloud.firestore {
     function owns(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
+    // Public profile fields (the ranking shows them to other readers).
+    function validProfileName(v) {
+      return v is string && v.size() > 0 && v.size() <= 100;
+    }
+    function validPhotoUrl(v) {
+      return v == null || (v is string && v.size() <= 2048);
+    }
+    function profileChanged(field) {
+      return field in request.resource.data.diff(resource.data).affectedKeys();
+    }
 
     match /users/{uid} {
       allow read: if request.auth != null;
@@ -52,8 +62,19 @@ service cloud.firestore {
       // value, streak or completion count directly.
       // The profile is public to other readers: never an e-mail on it.
       allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'xp', 'booksCompleted', 'chaptersRead',
+          'currentStreak', 'longestStreak', 'lastActiveDate', 'weekStart',
+          'weeklyChaptersRead', 'weeklyXp', 'weeklyBooksAdded', 'monthStart',
+          'monthlyXp', 'monthlyChaptersRead', 'monthlyReadingMinutes',
+          'readingMinutes', 'pagesRead', 'createdAt', 'updatedAt'
+        ])
         && request.resource.data.uid == uid
-        && !('email' in request.resource.data)
+        && validProfileName(request.resource.data.displayName)
+        && validPhotoUrl(request.resource.data.get('photoURL', null))
+        && request.resource.data.get('lastActiveDate', null) == null
+        && request.resource.data.get('weekStart', null) == null
+        && request.resource.data.get('monthStart', null) == null
         && request.resource.data.xp == 0
         && request.resource.data.booksCompleted == 0
         && request.resource.data.chaptersRead == 0
@@ -74,6 +95,18 @@ service cloud.firestore {
         ])
         // 'email' is listed only so older profiles can drop it.
         && !('email' in request.resource.data)
+        // Only the fields that change are checked, so an older profile
+        // with a longer name can still change just its photo.
+        && (!profileChanged('displayName')
+          || validProfileName(request.resource.data.displayName))
+        && (!profileChanged('username')
+          || request.resource.data.username == null
+          || (request.resource.data.username is string
+            && request.resource.data.username.matches('^[a-z0-9_.-]{3,32}$')))
+        && (!profileChanged('bio')
+          || request.resource.data.bio == null
+          || (request.resource.data.bio is string && request.resource.data.bio.size() <= 280))
+        && (!profileChanged('photoURL') || validPhotoUrl(request.resource.data.photoURL))
         && (!('customPhotoDataUrl' in request.resource.data)
           || request.resource.data.customPhotoDataUrl == null
           || (request.resource.data.customPhotoDataUrl is string
@@ -157,9 +190,12 @@ service cloud.firestore {
       // criar/apagar apenas o próprio, somente com conta real.
       match /likes/{likerUid} {
         allow read: if request.auth != null;
-        allow create, delete: if request.auth != null
+        allow create: if request.auth != null
           && request.auth.uid == likerUid
-          && request.auth.token.firebase.sign_in_provider != 'anonymous';
+          && request.auth.token.firebase.sign_in_provider != 'anonymous'
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time;
+        allow delete: if request.auth != null && request.auth.uid == likerUid;
         allow update: if false;
       }
     }
@@ -218,6 +254,10 @@ service cloud.firestore {
         && shortText(request.resource.data.book.author, 120)
         && shortText(request.resource.data.book.slug, 200)
         && (request.resource.data.book.cover == null || shortText(request.resource.data.book.cover, 500))
+        && (request.resource.data.book.get('source', null) == null
+          || shortText(request.resource.data.book.source, 40))
+        && (request.resource.data.book.get('id', null) == null
+          || shortText(request.resource.data.book.id, 300))
         && request.resource.data.createdAt == request.time
         && request.resource.data.lastAt == request.time;
       allow update: if realUser() && (
@@ -326,7 +366,8 @@ service cloud.firestore {
         allow read: if request.auth != null;
         allow create: if realUser()
           && request.auth.uid == likerUid
-          && request.resource.data.keys().hasOnly(['createdAt']);
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time;
         allow delete: if request.auth != null && request.auth.uid == likerUid;
         allow update: if false;
       }
