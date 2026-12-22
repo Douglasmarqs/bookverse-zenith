@@ -216,15 +216,22 @@ function MemberVoce({ user }: { user: User }) {
               <Flame className="h-4 w-4" strokeWidth={2.2} /> Sequência
             </p>
             <p className="mt-1.5 font-display text-[52px] leading-none tracking-[-0.04em] sm:text-[58px]">
-              <CountUp value={streak} ready={ready} className="num" />{" "}
-              {streak === 1 ? "dia" : "dias"}
+              {ready ? (
+                <>
+                  <CountUp value={streak} className="num" /> {streak === 1 ? "dia" : "dias"}
+                </>
+              ) : (
+                <span className="inline-block h-[1em] w-40 animate-pulse rounded-xl bg-white/20 align-top" />
+              )}
             </p>
             <p className="mt-2.5 text-[15px] text-white/90">
-              {streak === 0
-                ? "Leia alguns minutos hoje para começar."
-                : readToday
-                  ? `Você já leu hoje. Seu recorde é ${record}.`
-                  : `Seu recorde é ${record}. Leia hoje para manter.`}
+              {!ready
+                ? "\u00a0"
+                : streak === 0
+                  ? "Leia alguns minutos hoje para começar."
+                  : readToday
+                    ? `Você já leu hoje. Seu recorde é ${record}.`
+                    : `Seu recorde é ${record}. Leia hoje para manter.`}
             </p>
             <WeekDots week={ritual.week} />
           </motion.section>
@@ -238,6 +245,7 @@ function MemberVoce({ user }: { user: User }) {
           {/* Stats */}
           <motion.div {...rise(0.1)} className="mx-4 mt-3 grid grid-cols-3 gap-2.5">
             <Stat
+              ready={ready}
               value={
                 <CountUp
                   value={Math.floor(yearMinutes / 60)}
@@ -248,6 +256,7 @@ function MemberVoce({ user }: { user: User }) {
               label={`lidas em ${year}`}
             />
             <Stat
+              ready={ready}
               value={
                 <CountUp
                   value={profile?.pagesRead ?? 0}
@@ -258,6 +267,7 @@ function MemberVoce({ user }: { user: User }) {
               label="páginas"
             />
             <Stat
+              ready={ready}
               value={
                 <CountUp
                   value={profile?.booksCompleted ?? 0}
@@ -404,10 +414,16 @@ function MemberVoce({ user }: { user: User }) {
 
 /* ------------------------------- pieces -------------------------------- */
 
-function Stat({ value, label }: { value: React.ReactNode; label: string }) {
+function Stat({ value, label, ready }: { value: React.ReactNode; label: string; ready: boolean }) {
   return (
     <div className="surface-card min-w-0 rounded-[24px] px-3 py-3.5">
-      <p className="num font-display text-[26px] leading-none tracking-[-0.03em]">{value}</p>
+      <p className="num font-display text-[26px] leading-none tracking-[-0.03em]">
+        {ready ? (
+          value
+        ) : (
+          <span className="block h-[26px] w-12 animate-pulse rounded-md bg-surface-2" />
+        )}
+      </p>
       <p className="mt-2 whitespace-nowrap text-[12.5px] text-muted-foreground">{label}</p>
     </div>
   );
