@@ -67,8 +67,14 @@
   --color-rose: var(--rose);
   --color-butter: var(--butter);
 
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Motion curves, one place for the whole app.
+     --ease-spring: touch and press; overshoots a little and settles (mola).
+     --ease-out:    entrances and reveals; fast start, long soft landing.
+     --ease-out-expo is the older name of the entrance curve, kept so the
+     existing rules keep working; it now resolves to the same curve. */
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
 
   --shadow-glow: 0 14px 30px -14px color-mix(in oklab, var(--gold) 70%, transparent);
   --shadow-plate: 0 30px 60px -30px rgb(0 0 0 / 0.35);
@@ -156,6 +162,45 @@
   --shelf-2: #1c1c20;
 }
 
+/* Sépia: the app on warm paper, for long reading sessions when white is
+   too bright and dark is too much. Same roles as the light theme; the
+   accent is a deeper vermilion so white text on it and it on paper both
+   pass AA (4.9:1 and 4.0:1, better than the light theme's). Body text
+   12.5:1, secondary text 6.3:1, faint text 3.7:1. */
+[data-theme="sepia"] {
+  color-scheme: light;
+  --ink: #f2e8d5;
+  --surface: #faf4e8;
+  --surface-2: #e8dcc4;
+  --parchment: #2e2418;
+  --muted-foreground: #5f513c;
+  --faint: #857559;
+  --gold: #c8431b;
+  --gold-soft: #df6a3f;
+  --oxide: #a8360f;
+  --accent-soft: #f3d6c2;
+  --warm: #c8431b;
+  --success: #2b6e39;
+  --night: #2b2218;
+  --night-foreground: #f2e8d5;
+  --paper: #fffaf0;
+  --paper-ink: #2b2218;
+  --border: #ddcfb4;
+  --input: #cbb894;
+  --primary-foreground: #ffffff;
+  --destructive: #b3261e;
+  --lilac: #e4dbee;
+  --mint: #d8e5cc;
+  --sky: #d5e0e4;
+  --rose: #f1d7d0;
+  --butter: #f4e2ae;
+  --peach: #f3cfb8;
+  --ambient-1: transparent;
+  --ambient-2: transparent;
+  --shelf: #dccaa8;
+  --shelf-2: #c6b089;
+}
+
 :root,
 [data-theme] {
   --background: var(--ink);
@@ -172,6 +217,19 @@
   --accent-foreground: var(--primary-foreground);
   --destructive-foreground: #ffffff;
   --ring: var(--gold);
+  /* Scrollbar: a thin thumb in the ink colour with a touch of the accent,
+     the accent itself under the pointer. */
+  --scrollbar-thumb: color-mix(
+    in oklab,
+    var(--gold) 18%,
+    color-mix(in oklab, var(--parchment) 26%, var(--ink))
+  );
+  --scrollbar-thumb-hover: color-mix(in oklab, var(--gold) 75%, var(--ink));
+  /* Hover on desktop: surfaces darken a hair (lighten on the dark theme). */
+  --hover-brightness: 0.955;
+}
+[data-theme="escuro"] {
+  --hover-brightness: 1.14;
 }
 
 @layer base {
@@ -231,9 +289,9 @@
     font-family: var(--font-sans);
     font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
-    transition:
-      background-color 0.25s ease,
-      color 0.25s ease;
+    /* No colour transition here: a theme change is either the circle
+       (lib/theme.ts) or instant. A fade on <body> alone left the cards a
+       step ahead of the page behind them. */
   }
 
   h1,
@@ -926,7 +984,7 @@
   padding: 0.85rem 1.4rem;
   white-space: nowrap;
   transition:
-    transform 200ms var(--ease-out-expo),
+    transform 420ms var(--ease-spring),
     opacity 200ms ease;
 }
 .btn-primary:hover {
@@ -934,6 +992,8 @@
 }
 .btn-primary:active {
   transform: scale(0.97);
+  transition-duration: 110ms;
+  transition-timing-function: var(--ease-out);
 }
 
 @utility btn-ghost {
@@ -953,13 +1013,15 @@
   white-space: nowrap;
   transition:
     background-color 200ms ease,
-    transform 200ms var(--ease-out-expo);
+    transform 420ms var(--ease-spring);
 }
 .btn-ghost:hover {
   background: var(--surface-2);
 }
 .btn-ghost:active {
   transform: scale(0.97);
+  transition-duration: 110ms;
+  transition-timing-function: var(--ease-out);
 }
 
 @utility surface-card {
@@ -1002,11 +1064,14 @@
    Biblioteca Noturna — signature components
    ========================================================================== */
 
-/* Tactile press feedback for anything tappable. */
+/* Tactile press feedback for anything tappable: sinks fast under the
+   finger, comes back with the spring when released. */
 @utility press {
-  transition: transform 160ms var(--ease-out-expo);
+  transition: transform 420ms var(--ease-spring);
   &:active {
     transform: scale(0.96);
+    transition-duration: 110ms;
+    transition-timing-function: var(--ease-out);
   }
 }
 
@@ -1148,11 +1213,130 @@
   view-transition-name: app-mini;
 }
 
+/* Theme switch (lib/theme.ts sets html[data-theme-switch] while it runs).
+   The new theme is revealed by a circle growing from the tap, animated
+   from JS on ::view-transition-new(root); the old theme stays still under
+   it. The dock, sidebar and mini player drop their own layers for the
+   moment so they change colour with the circle instead of before it, and
+   colour transitions pause so nothing inside the circle is half-faded. */
+html[data-theme-switch]::view-transition-old(root),
+html[data-theme-switch]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-theme-switch]::view-transition-group(root) {
+  animation: none;
+}
+html[data-theme-switch] :is(.vt-dock, .vt-sidebar, .vt-mini) {
+  view-transition-name: none;
+}
+html[data-theme-switch] *,
+html[data-theme-switch] *::before,
+html[data-theme-switch] *::after {
+  transition: none !important;
+}
+
 /* Skips layout/paint work for offscreen sections (long shelf pages scroll
    noticeably smoother on low-end phones). */
 @utility content-auto {
   content-visibility: auto;
   contain-intrinsic-size: auto 420px;
+}
+
+/* ==========================================================================
+   Identidade: scrollbar, hover and press for every clickable thing
+   ========================================================================== */
+
+/* Desktop scrollbars: thin, in the theme's ink with a touch of the accent.
+   Standard properties (Chrome, Edge, Firefox); WebKit-only browsers get
+   the same look through the prefixed pseudo-elements. Phones keep their
+   native overlay bars. `no-scrollbar` still hides them on rails. */
+@media (pointer: fine) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+  @supports not (scrollbar-color: red transparent) {
+    ::-webkit-scrollbar {
+      width: 11px;
+      height: 11px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background: var(--scrollbar-thumb) padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--scrollbar-thumb-hover) padding-box;
+    }
+  }
+}
+
+/* The page keeps the native rubber-band at its top and bottom: never set
+   overscroll-behavior on html/body. Sheets and panels use
+   `overscroll-contain` on themselves; the reader is a fixed layer and does
+   not scroll the body. */
+
+/* Every link and button answers the pointer on desktop, even the ones
+   without a hover style of their own: a hair darker (lighter on the dark
+   theme). Zero specificity and in the base layer, so a component's own
+   hover classes always win. Touch screens never get sticky hovers. */
+@layer base {
+  @media (hover: hover) and (pointer: fine) {
+    :where(
+      a[href],
+      button,
+      summary,
+      [role="button"],
+      [role="tab"],
+      [role="radio"],
+      [role="switch"],
+      [role="menuitem"],
+      [role="option"],
+      [role="checkbox"]
+    ):where(:not(:disabled, [aria-disabled="true"], [data-tap-zone], [data-no-hover])) {
+      transition:
+        filter 160ms ease,
+        scale 420ms var(--ease-spring);
+    }
+    :where(
+        a[href],
+        button,
+        summary,
+        [role="button"],
+        [role="tab"],
+        [role="radio"],
+        [role="switch"],
+        [role="menuitem"],
+        [role="option"],
+        [role="checkbox"]
+      ):where(:not(:disabled, [aria-disabled="true"], [data-tap-zone], [data-no-hover])):hover {
+      filter: brightness(var(--hover-brightness));
+    }
+  }
+
+  /* Press: buttons and cards sink a little under the finger or the click
+     and spring back on release. Elements with `.press` or the btn-*
+     primitives already have their own (stronger) press. */
+  :where(button, summary, [role="button"], a[href])
+    :where(
+      :not(
+        :disabled,
+        [aria-disabled="true"],
+        [data-tap-zone],
+        [data-no-press],
+        .press,
+        .btn-primary,
+        .btn-ghost,
+        .btn-accent
+      )
+    ):active {
+    scale: 0.98;
+    transition: scale 110ms var(--ease-out);
+  }
 }
 
 /* Honor the OS "reduce motion" setting — infinite float/shimmer animations
@@ -1165,6 +1349,14 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  /* No sinking on press: the hover tint is the only feedback. */
+  :active {
+    scale: none !important;
+  }
+  :is(.press, .btn-primary, .btn-ghost, .btn-accent):active {
+    transform: none !important;
   }
 
   .reveal {
@@ -1222,7 +1414,7 @@
   white-space: nowrap;
   box-shadow: 0 14px 30px -14px var(--gold);
   transition:
-    transform 200ms var(--ease-out-expo),
+    transform 420ms var(--ease-spring),
     filter 200ms ease;
 }
 .btn-accent:hover {
@@ -1230,6 +1422,8 @@
 }
 .btn-accent:active {
   transform: scale(0.97);
+  transition-duration: 110ms;
+  transition-timing-function: var(--ease-out);
 }
 
 @utility chip {
@@ -1424,7 +1618,7 @@
   transform-style: preserve-3d;
   transform: rotateX(calc(var(--sway, 0) * -1deg)) rotateY(calc(var(--swayx, 0) * 1deg));
   transition:
-    transform 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.7s var(--ease-out),
     filter 0.4s ease;
 }
 .book3d[data-live] .book3d-body,
@@ -1462,7 +1656,7 @@
     linear-gradient(90deg, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.04) 60%, rgb(0 0 0 / 0.12)),
     repeating-linear-gradient(0deg, #f8f3e8 0 1px, #d6ccb8 1px 2.5px);
   pointer-events: none;
-  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.6s var(--ease-out);
 }
 .book3d[data-live] .book3d-pages {
   transition: transform 0.18s ease-out;
@@ -1566,7 +1760,7 @@
 /* Lumi alive: pupils follow you (vars set by LumiGaze), she hops on tap. */
 [data-lumi] .lumi-pupil,
 [data-lumi] .lumi-iris {
-  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.35s var(--ease-out);
 }
 [data-lumi][data-look] .lumi-pupil {
   transform: translate(var(--lx, 0px), var(--ly, 0px));
@@ -1703,7 +1897,7 @@ html.intro-reveal .app-shell {
   );
   opacity: 0;
   will-change: transform, opacity;
-  animation: ib-glow 7.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ib-glow 7.5s var(--ease-out) both;
 }
 @keyframes ib-glow {
   0% {
@@ -1800,7 +1994,7 @@ html.intro-reveal .app-shell {
 .ib-line {
   transform: scaleX(0);
   transform-origin: left;
-  animation: ib-line 0.4s cubic-bezier(0.22, 1, 0.36, 1) calc(2s + var(--i) * 0.045s) forwards;
+  animation: ib-line 0.4s var(--ease-out) calc(2s + var(--i) * 0.045s) forwards;
 }
 @keyframes ib-line {
   to {
@@ -1853,7 +2047,7 @@ html.intro-reveal .app-shell {
 .ib-shine {
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
   transform: translate3d(-120%, 0, 0) skewX(-12deg);
-  animation: ib-shine 1s cubic-bezier(0.22, 1, 0.36, 1) 0.45s forwards;
+  animation: ib-shine 1s var(--ease-out) 0.45s forwards;
 }
 @keyframes ib-shine {
   to {
@@ -1874,7 +2068,7 @@ html.intro-reveal .app-shell {
   );
   opacity: 0;
   will-change: transform, opacity;
-  animation: ib-flare 1.1s cubic-bezier(0.22, 1, 0.36, 1) 1.9s forwards;
+  animation: ib-flare 1.1s var(--ease-out) 1.9s forwards;
 }
 @keyframes ib-flare {
   0% {
@@ -1933,7 +2127,7 @@ html.intro-reveal .app-shell {
   box-shadow: 0 8px 18px -6px rgba(0, 0, 0, 0.7);
   will-change: transform, opacity;
   animation:
-    ib-orbit 1.1s cubic-bezier(0.22, 1, 0.36, 1) calc(2.6s + var(--i) * 0.08s) forwards,
+    ib-orbit 1.1s var(--ease-out) calc(2.6s + var(--i) * 0.08s) forwards,
     ib-gather 0.45s cubic-bezier(0.55, 0, 0.3, 1) calc(5s + var(--i) * 0.02s) forwards;
 }
 @keyframes ib-orbit {
@@ -1968,7 +2162,7 @@ html.intro-reveal .app-shell {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   will-change: transform, opacity;
   animation:
-    ib-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) calc(2.9s + var(--i) * 0.3s) forwards,
+    ib-rise 0.6s var(--ease-out) calc(2.9s + var(--i) * 0.3s) forwards,
     ib-sink 0.4s ease calc(5s + var(--i) * 0.03s) forwards;
 }
 @keyframes ib-rise {
@@ -2036,7 +2230,7 @@ html.intro-reveal .app-shell {
 }
 .ib-letter {
   opacity: 0;
-  animation: ib-letter 0.55s cubic-bezier(0.22, 1, 0.36, 1) calc(5.45s + var(--i) * 0.04s) forwards;
+  animation: ib-letter 0.55s var(--ease-out) calc(5.45s + var(--i) * 0.04s) forwards;
 }
 @keyframes ib-letter {
   from {
@@ -2050,7 +2244,7 @@ html.intro-reveal .app-shell {
 }
 .ib-tagline {
   opacity: 0;
-  animation: ib-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) 5.9s forwards;
+  animation: ib-rise 0.55s var(--ease-out) 5.9s forwards;
 }
 .ib-skip {
   opacity: 0;
@@ -2450,7 +2644,7 @@ select,
 .pace-line {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: pace-draw 1.3s 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: pace-draw 1.3s 0.3s var(--ease-out) forwards;
 }
 @keyframes pace-draw {
   to {
@@ -2468,7 +2662,7 @@ select,
 .reader-in {
   /* backwards: once done, inline transforms (the page receding behind the
      pull sheet) take over. */
-  animation: reader-in 560ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: reader-in 560ms var(--ease-out) backwards;
 }
 @keyframes reader-in {
   from {
@@ -2511,7 +2705,7 @@ select,
 }
 .resume-ring {
   stroke-dashoffset: var(--ring-to);
-  animation: resume-ring 1100ms cubic-bezier(0.16, 1, 0.3, 1) 620ms both;
+  animation: resume-ring 1100ms var(--ease-out) 620ms both;
 }
 @keyframes resume-ring {
   from {
@@ -2522,7 +2716,7 @@ select,
   }
 }
 .resume-line {
-  animation: resume-line 520ms cubic-bezier(0.16, 1, 0.3, 1) 500ms both;
+  animation: resume-line 520ms var(--ease-out) 500ms both;
 }
 @keyframes resume-line {
   from {
@@ -2557,7 +2751,7 @@ select,
   }
 }
 .touch-sel-knob {
-  animation: touch-sel-knob 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: touch-sel-knob 320ms var(--ease-spring) both;
 }
 @keyframes touch-sel-knob {
   from {
@@ -2592,4 +2786,76 @@ html[data-theme="escuro"] .book-surface {
   --b-ink: color-mix(in oklab, var(--b-bg) 14%, #f4f3ef);
   --b-hl: color-mix(in oklab, var(--b-bg) 72%, white);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--b-bg) 32%, transparent);
+}
+
+/* ——— Rodapé: a short shelf of classics (site-footer.tsx) ———————————————
+   Spines stand on a plank; on desktop one leans out under the pointer and
+   springs back. Dom Casmurro's ribbon slides down once the end of the page
+   is on screen (footer[data-end]). Reduced motion: same states, no motion. */
+.footer-shelf {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 124px;
+  padding: 0 14px;
+  overflow: hidden;
+  /* Room above the tallest spine for a leaning one. */
+  padding-top: 14px;
+}
+.footer-spine {
+  position: relative;
+  flex: none;
+  display: block;
+  transform-origin: 100% 100%;
+  transition: rotate 520ms var(--ease-spring);
+  box-shadow: var(--shadow-book);
+}
+.footer-spine:nth-child(5n + 3) {
+  /* A book left leaning on its neighbour, like a real shelf. */
+  rotate: -4deg;
+  margin-left: 6px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .footer-spine:hover {
+    rotate: -9deg;
+    transition-duration: 260ms;
+    transition-timing-function: var(--ease-out);
+  }
+}
+.footer-plank {
+  height: 8px;
+  background: linear-gradient(180deg, var(--shelf), var(--shelf-2));
+  box-shadow: 0 14px 22px -14px rgb(0 0 0 / 0.35);
+}
+.footer-ribbon {
+  position: absolute;
+  z-index: 1;
+  /* Centre of the first spine: container gutter + shelf padding + half of
+     its 26px width. */
+  left: calc(1.25rem + 14px + 13px - 5.5px);
+  top: 124px;
+  width: 11px;
+  height: 72px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 84%, 0 100%);
+  transform-origin: 50% 0;
+  scale: 1 0.28;
+  transition: scale 700ms var(--ease-spring);
+  box-shadow: inset -2px 0 0 rgb(0 0 0 / 0.14);
+}
+@media (min-width: 768px) {
+  .footer-ribbon {
+    left: calc(2rem + 14px + 13px - 5.5px);
+  }
+}
+.site-footer[data-end] .footer-ribbon {
+  scale: 1 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .footer-spine,
+  .footer-ribbon {
+    transition: none !important;
+  }
+  .footer-spine:hover {
+    rotate: none;
+  }
 }

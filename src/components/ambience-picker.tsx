@@ -6,6 +6,7 @@ import {
   THEME_LABEL,
   THEME_PREVIEW,
   allThemes,
+  originFromEvent,
   type ResolvedTheme,
   type SiteTheme,
 } from "@/lib/theme";
@@ -59,7 +60,7 @@ export function AmbiencePicker({
     <div
       role="radiogroup"
       aria-label="Aparência do aplicativo"
-      className={`grid grid-cols-3 ${compact ? "gap-2" : "gap-3"}`}
+      className={`grid grid-cols-4 max-[359px]:grid-cols-2 ${compact ? "gap-2" : "gap-2.5"}`}
     >
       {allThemes().map((t) => {
         const selected = theme === t;
@@ -69,8 +70,8 @@ export function AmbiencePicker({
             type="button"
             role="radio"
             aria-checked={selected}
-            onClick={() => {
-              setTheme(t);
+            onClick={(e) => {
+              setTheme(t, originFromEvent(e));
               onPicked?.(t);
             }}
             className="press group flex flex-col items-center gap-2 text-center"
@@ -98,7 +99,7 @@ export function AmbiencePicker({
               )}
             </span>
             <span
-              className={`text-xs font-semibold ${selected ? "text-foreground" : "text-muted-foreground"}`}
+              className={`max-w-full truncate text-xs font-semibold ${selected ? "text-foreground" : "text-muted-foreground"}`}
             >
               {THEME_LABEL[t]}
             </span>
