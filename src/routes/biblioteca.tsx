@@ -28,6 +28,8 @@ import { toast } from "sonner";
 
 import { BookArt } from "@/components/book-art";
 import { Bookshelf } from "@/components/library/bookshelf";
+import { LargeTitle } from "@/components/shell/large-title";
+import { oneOf, useSessionState } from "@/lib/session-state";
 import { bookFormat } from "@/lib/book-format";
 import { ensureBooksInCloud } from "@/lib/cloud-heal";
 import { bookLanguage } from "@/lib/book-language";
@@ -106,6 +108,12 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "lidos", label: "Lidos" },
   { id: "listas", label: "Listas" },
 ];
+
+const isTab = oneOf<Tab>(["lendo", "quero-ler", "lidos", "listas"]);
+const isList = oneOf<ListId>(["favoritos", "relendo", "abandonados", "offline", "arquivos"], true);
+const isSort = oneOf<SortKey>(["lidos", "adicionados", "titulo", "autor", "nota"]);
+const isBool = (v: unknown): v is boolean => typeof v === "boolean";
+const isString = (v: unknown): v is string => typeof v === "string";
 
 const LISTS: { id: ListId; label: string; hint: string; icon: typeof Heart; tint: string }[] = [
   {
@@ -194,12 +202,13 @@ function BibliotecaPage() {
   const [progress, setProgress] = useState<Map<string, ReadingProgress & { bookId: string }>>(
     () => new Map(),
   );
-  const [tab, setTab] = useState<Tab>("lendo");
-  const [list, setList] = useState<ListId | null>(null);
-  const [sort, setSort] = useState<SortKey>("lidos");
+  // Shelf, list, order and search survive opening a book and coming back.
+  const [tab, setTab] = useSessionState<Tab>("bookverse:lib:tab", "lendo", isTab);
+  const [list, setList] = useSessionState<ListId | null>("bookverse:lib:list", null, isList);
+  const [sort, setSort] = useSessionState<SortKey>("bookverse:lib:sort", "lidos", isSort);
   const [sortOpen, setSortOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useSessionState("bookverse:lib:search", false, isBool);
+  const [query, setQuery] = useSessionState("bookverse:lib:query", "", isString);
   const [view, setView] = useState<View>("estante");
   const [sheet, setSheet] = useState<ShelfBook | null>(null);
   const coverRecovery = useRef(new Set<string>());
@@ -375,9 +384,12 @@ function BibliotecaPage() {
   return (
     <div className="mx-auto max-w-5xl pb-10 pt-[calc(env(safe-area-inset-top)+0.875rem)] lg:px-6 lg:pt-10">
       <header className="flex items-center justify-between gap-3 px-[22px] pt-2 lg:px-4">
-        <h1 className="min-w-0 font-display text-[clamp(30px,9vw,44px)] leading-none tracking-[-0.035em] lg:text-[56px]">
+        <LargeTitle
+          compact="Biblioteca"
+          className="min-w-0 font-display text-[clamp(30px,9vw,44px)] leading-none tracking-[-0.035em] lg:text-[56px]"
+        >
           Biblioteca
-        </h1>
+        </LargeTitle>
         <div className="flex items-center gap-2.5">
           <Link
             to="/adicionar"
@@ -402,7 +414,7 @@ function BibliotecaPage() {
             <label className="mt-4 flex h-12 items-center gap-2.5 rounded-[16px] bg-card px-3.5 shadow-[inset_0_0_0_1px_var(--border)]">
               <Search className="h-[18px] w-[18px] text-faint" />
               <input
-                autoFocus
+                autoFocus={!query}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Título ou autor na sua biblioteca"
