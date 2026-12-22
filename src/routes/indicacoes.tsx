@@ -8,9 +8,16 @@ import { LumiMascot } from "@/components/lumi-mascot";
 import { TopBar } from "@/components/shell/top-bar";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { subscribeMyShares, type Share } from "@/lib/shares";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/indicacoes")({
-  head: () => ({ meta: [{ title: "Indicações — BookVerse" }] }),
+  head: () =>
+    pageHead({
+      name: "Indicações",
+      description: "Livros que indicaram para você e que você indicou.",
+      path: "/indicacoes",
+      noindex: true,
+    }),
   component: GuardedSharesPage,
 });
 

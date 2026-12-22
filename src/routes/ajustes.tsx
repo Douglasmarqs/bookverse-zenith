@@ -41,15 +41,16 @@ import {
   updateProfileFields,
   type UserProfile,
 } from "@/lib/user-profile";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/ajustes")({
-  head: () => ({
-    meta: [
-      { title: "Ajustes — BookVerse" },
-      { name: "description", content: "Perfil, aparência, lembretes e segurança da conta." },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Ajustes",
+      description: "Perfil, aparência, lembretes e segurança da conta.",
+      path: "/ajustes",
+      noindex: true,
+    }),
   component: GuardedAjustesPage,
 });
 

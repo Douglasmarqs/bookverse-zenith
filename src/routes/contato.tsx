@@ -1,9 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Mail } from "lucide-react";
 import { TopBar } from "@/components/shell/top-bar";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/contato")({
-  head: () => ({ meta: [{ title: "Contato — BookVerse" }] }),
+  head: () =>
+    pageHead({
+      name: "Contato",
+      description:
+        "Dúvidas, sugestões ou problemas técnicos? Escreva para contato@bookverse.online e a equipe do BookVerse responde por e-mail.",
+      path: "/contato",
+    }),
   component: () => (
     <div className="mx-auto max-w-3xl px-5 pb-16 md:px-8 lg:pt-16">
       <TopBar title="Contato" className="mb-4" />

@@ -37,6 +37,8 @@ import { Sidebar } from "../components/shell/sidebar";
 import { SESSION_HINT_KEY, useAuthState } from "../hooks/use-auth-user";
 import { THEME_BOOT_SCRIPT, applyTheme, getStoredTheme } from "../lib/theme";
 import { useSiteTheme } from "../hooks/use-site-theme";
+import { pageTitle } from "../lib/seo";
+import { DEFAULT_OG_IMAGE, SITE_DESCRIPTION, SITE_NAME } from "../lib/site";
 
 function NotFoundComponent() {
   return (
@@ -118,27 +120,28 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: "BookVerse — todo livro, a um toque" },
-      {
-        name: "description",
-        content:
-          "Milhares de clássicos grátis, seus EPUBs e PDFs, leitura e áudio no mesmo lugar — com a Lumi, sua coruja de leitura.",
-      },
-      { name: "author", content: "BookVerse" },
+      // Defaults for any page that doesn't set its own (each page's
+      // pageHead() overrides these and adds its canonical link).
+      { title: pageTitle() },
+      { name: "description", content: SITE_DESCRIPTION },
+      { name: "author", content: SITE_NAME },
       { name: "theme-color", content: "#f4f3ef" },
-      // iOS doesn't read the web manifest for "Add to Home Screen" — these
+      // iOS doesn't read the web manifest for "Add to Home Screen": these
       // three meta tags are what make it install as a standalone app with
       // the right icon/status bar there instead of just a bookmark.
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
-      { name: "apple-mobile-web-app-title", content: "BookVerse" },
-      { property: "og:title", content: "BookVerse — todo livro, a um toque" },
-      {
-        property: "og:description",
-        content: "Clássicos grátis, seus próprios livros, leitura e áudio no mesmo lugar.",
-      },
+      { name: "apple-mobile-web-app-title", content: SITE_NAME },
+      { property: "og:site_name", content: SITE_NAME },
+      { property: "og:locale", content: "pt_BR" },
+      { property: "og:title", content: pageTitle() },
+      { property: "og:description", content: SITE_DESCRIPTION },
       { property: "og:type", content: "website" },
+      // Only the URL here: a page with a cover of unknown size must not
+      // inherit this card's width/height.
+      { property: "og:image", content: DEFAULT_OG_IMAGE.url },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: DEFAULT_OG_IMAGE.url },
     ],
     links: [
       { rel: "stylesheet", href: appCss },

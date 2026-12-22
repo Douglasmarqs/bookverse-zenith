@@ -21,6 +21,7 @@ import {
   type PostKind,
 } from "@/lib/community";
 import { slugFor } from "@/lib/library";
+import { pageHead } from "@/lib/seo";
 
 interface WorkSearch {
   title?: string;
@@ -36,7 +37,13 @@ const KINDS: PostKind[] = ["comentario", "pergunta", "trecho", "recomendacao"];
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : undefined);
 
 export const Route = createFileRoute("/comunidade/$key")({
-  head: () => ({ meta: [{ title: "Conversa — BookVerse" }] }),
+  head: () =>
+    pageHead({
+      name: "Conversa",
+      description: "Leitores conversando sobre um livro no BookVerse.",
+      path: "/comunidade",
+      noindex: true,
+    }),
   validateSearch: (s: Record<string, unknown>): WorkSearch => ({
     title: str(s.title, 200),
     author: str(s.author, 120),

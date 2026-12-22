@@ -1,9 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { TopBar } from "@/components/shell/top-bar";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/termos")({
-  head: () => ({ meta: [{ title: "Termos de uso — BookVerse" }] }),
+  head: () =>
+    pageHead({
+      name: "Termos de uso",
+      description:
+        "Termos de uso do BookVerse: livros e direitos autorais, conduta, comunidade e comentários, a Lumi e as vozes, e a sua conta.",
+      path: "/termos",
+    }),
   component: TermsPage,
 });
 

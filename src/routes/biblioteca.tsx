@@ -62,15 +62,16 @@ import {
 } from "@/lib/reader-store";
 import { afterPaint, coverIn, playBookOpen } from "@/lib/book-motion";
 import { backdropClose } from "@/lib/backdrop";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/biblioteca")({
-  head: () => ({
-    meta: [
-      { title: "Biblioteca — BookVerse" },
-      { name: "description", content: "Seus livros: lendo, quero ler, lidos e listas." },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Biblioteca",
+      description: "Seus livros: lendo, quero ler, lidos e listas.",
+      path: "/biblioteca",
+      noindex: true,
+    }),
   component: BibliotecaPage,
 });
 

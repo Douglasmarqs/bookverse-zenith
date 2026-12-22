@@ -28,15 +28,16 @@ import { openLumiPanel } from "@/lib/lumi-panel-store";
 import { dayKey, useRitual, type RitualDays } from "@/lib/ritual";
 import { isStandalone, openInstallSheet } from "@/lib/install";
 import { subscribeUserProfile, type UserProfile } from "@/lib/user-profile";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/perfil")({
-  head: () => ({
-    meta: [
-      { title: "Você — BookVerse" },
-      { name: "description", content: "Sua sequência, horas lidas, semana e conquistas." },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Você",
+      description: "Sua sequência, horas lidas, semana e conquistas.",
+      path: "/perfil",
+      noindex: true,
+    }),
   component: VocePage,
 });
 

@@ -30,17 +30,16 @@ import { slugFor, subscribeLibrary, type LibraryEntry } from "@/lib/library";
 import { subscribeRanking, type RankingRow } from "@/lib/ranking";
 import { subscribeReadingProgress, type StoredReadingProgress } from "@/lib/reader-store";
 import { subscribeUserProfile, type UserProfile } from "@/lib/user-profile";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/desafios")({
-  head: () => ({
-    meta: [
-      { title: "Desafios — BookVerse" },
-      {
-        name: "description",
-        content: "Desafio do mês, conquistas, missões da semana e o clube de leitores.",
-      },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Desafios",
+      description:
+        "Desafio de leitura do mês, conquistas, missões da semana e o clube de leitores do BookVerse.",
+      path: "/desafios",
+    }),
   component: DesafiosPage,
 });
 

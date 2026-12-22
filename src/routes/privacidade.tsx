@@ -1,9 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { TopBar } from "@/components/shell/top-bar";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/privacidade")({
-  head: () => ({ meta: [{ title: "Privacidade — BookVerse" }] }),
+  head: () =>
+    pageHead({
+      name: "Privacidade",
+      description:
+        "Como o BookVerse trata seus dados: o que guardamos, o que outras pessoas veem, os serviços que usamos e seus direitos pela LGPD. Sem anúncios nem rastreadores.",
+      path: "/privacidade",
+    }),
   component: PrivacyPage,
 });
 

@@ -1,8 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { TopBar } from "@/components/shell/top-bar";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/sobre")({
-  head: () => ({ meta: [{ title: "Sobre — BookVerse" }] }),
+  head: () =>
+    pageHead({
+      name: "Sobre",
+      description:
+        "O que é o BookVerse: biblioteca digital com clássicos em domínio público, seus EPUBs e PDFs, progresso sincronizado, leitura em voz alta e a Lumi.",
+      path: "/sobre",
+    }),
   component: () => (
     <div className="mx-auto max-w-3xl px-5 pb-16 md:px-8 lg:pt-16">
       <TopBar title="Sobre" className="mb-4" />
