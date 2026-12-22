@@ -32,6 +32,12 @@ export interface ShelfItem {
   device?: { kind: DeviceKind; origin: "catalogo" | "arquivo" };
   /** "pt", "en"… when known. */
   language?: string | null;
+  /** Being removed: lifts and fades before leaving the shelf. */
+  leaving?: boolean;
+  /** Stands for the volumes of one work (tap shows/hides them). */
+  series?: { count: number; done: number; expanded: boolean };
+  /** Volume number, for a book shown inside an opened series. */
+  volume?: number;
 }
 
 const LANG_TONE: Record<string, string> = {
@@ -70,12 +76,15 @@ export function Bookshelf({
   label,
   onOpen,
   onMore,
+  settled = false,
 }: {
   books: ShelfItem[];
   /** Brass plaque on top of the bookcase. */
   label: string;
   onOpen: (b: ShelfItem) => void;
   onMore: (b: ShelfItem) => void;
+  /** The drop-in already played this session: don't replay it. */
+  settled?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const cols = useColumns(ref);
@@ -87,7 +96,7 @@ export function Bookshelf({
   const lastRowFree = rows.length ? cols - rows[rows.length - 1]!.length : 0;
 
   return (
-    <div ref={ref} className="bookcase mx-3 mt-4 lg:mx-4">
+    <div ref={ref} className="bookcase mx-3 mt-4 lg:mx-4" data-settled={settled}>
       <div className="bookcase-plaque">
         <span>{label}</span>
       </div>
@@ -145,8 +154,10 @@ function ShelfBook({
     "--lean": `${((h - 0.5) * 2.4).toFixed(2)}deg`,
     "--d": `${Math.min(order, 14) * 45}ms`,
   } as CSSProperties;
+  const series = book.series;
   const reading = book.status !== "concluido" && book.progress > 0.01;
   const done = book.status === "concluido";
+  const pct = Math.round(book.progress * 100);
 
   useEffect(() => () => clearTimeout(press.current?.t), []);
 
@@ -158,10 +169,15 @@ function ShelfBook({
   };
 
   return (
-    <li ref={li} className="shelf-book" style={vars}>
+    <li ref={li} className="shelf-book" style={vars} data-leaving={book.leaving || undefined}>
       <button
         type="button"
-        aria-label={`${book.title}, ${book.author} · ${fmt.label}${lang ? ` · ${languageLabel(lang)}` : ""} · ${fmt.origin}${reading ? ` · ${Math.round(book.progress * 100)}% lido` : done ? " · lido" : ""}`}
+        aria-expanded={series ? series.expanded : undefined}
+        aria-label={
+          series
+            ? `${book.title}, ${book.author} · ${series.count} volumes · ${pct}% do conjunto. ${series.expanded ? "Toque para recolher" : "Toque para ver os volumes"}`
+            : `${book.title}${book.volume ? `, volume ${book.volume}` : ""}, ${book.author} · ${fmt.label}${lang ? ` · ${languageLabel(lang)}` : ""} · ${fmt.origin}${reading ? ` · ${pct}% lido` : done ? " · lido" : ""}`
+        }
         className="shelf-book-btn [-webkit-touch-callout:none]"
         onPointerDown={() => {
           set("lift");
@@ -197,6 +213,12 @@ function ShelfBook({
             setTimeout(() => set(null), 420);
             return;
           }
+          if (series) {
+            // Volumes open in place; nothing is pulled off the shelf.
+            set(null);
+            onOpen();
+            return;
+          }
           // Pulled off the shelf, then it opens.
           set("pull");
           const cover = coverIn(e.currentTarget);
@@ -210,16 +232,32 @@ function ShelfBook({
         }}
       >
         <span className="shelf-book-body">
-          <BookArt title={book.title} author={book.author} cover={book.cover} live />
-          <span className="shelf-tags">
-            <span
-              className="shelf-label"
-              style={{ "--tone": fmt.tone } as CSSProperties}
-              title={`${fmt.label} · ${fmt.origin}`}
-            >
-              {fmt.label === "ONLINE" ? "Online" : fmt.label === "SALVO" ? "Lista" : fmt.label}
+          {series ? (
+            <span className="series-stack">
+              <BookArt title={book.title} author={book.author} cover={book.cover} live />
             </span>
-            {lang && (
+          ) : (
+            <BookArt title={book.title} author={book.author} cover={book.cover} live />
+          )}
+          <span className="shelf-tags">
+            {series ? (
+              <span className="shelf-label" style={{ "--tone": "#7a5a2a" } as CSSProperties}>
+                {series.count} vol.
+              </span>
+            ) : book.volume ? (
+              <span className="shelf-label" style={{ "--tone": "#7a5a2a" } as CSSProperties}>
+                Vol. {book.volume}
+              </span>
+            ) : (
+              <span
+                className="shelf-label"
+                style={{ "--tone": fmt.tone } as CSSProperties}
+                title={`${fmt.label} · ${fmt.origin}`}
+              >
+                {fmt.label === "ONLINE" ? "Online" : fmt.label === "SALVO" ? "Lista" : fmt.label}
+              </span>
+            )}
+            {!series && lang && (
               <span
                 className="shelf-label"
                 style={{ "--tone": LANG_TONE[lang] ?? "#5b6270" } as CSSProperties}
@@ -244,8 +282,9 @@ function ShelfBook({
         </span>
       </button>
       <p className="shelf-caption">
-        {reading ? `${Math.round(book.progress * 100)}% · ` : done ? "Lido · " : ""}
-        {fmt.origin}
+        {series
+          ? `${series.expanded ? "Recolher · " : ""}${series.done === series.count ? "Todos lidos" : `${pct}% do conjunto`}`
+          : `${reading ? `${pct}% · ` : done ? "Lido · " : ""}${fmt.origin}`}
       </p>
     </li>
   );

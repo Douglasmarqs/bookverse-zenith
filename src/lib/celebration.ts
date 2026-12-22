@@ -11,6 +11,9 @@ export interface Celebration {
   share?: string;
 }
 
+/** Confetti colors, shared by the full celebration and the small bursts. */
+export const CONFETTI = ["#ffd84a", "#ffffff", "#9b8cff", "#5fd3a2", "#ffb3c7", "#7cc4ff"];
+
 let current: Celebration | null = null;
 const listeners = new Set<() => void>();
 

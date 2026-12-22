@@ -4,9 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Lumi } from "@/components/brand/lumi";
-import { dismissCelebration, useCelebration } from "@/lib/celebration";
-
-const CONFETTI = ["#ffd84a", "#ffffff", "#9b8cff", "#5fd3a2", "#ffb3c7", "#7cc4ff"];
+import { CONFETTI, dismissCelebration, useCelebration } from "@/lib/celebration";
 
 /** Full-screen "Lumi comemorando" (mockup M5 · Conquista). */
 export function CelebrationOverlay() {
