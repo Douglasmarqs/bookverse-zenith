@@ -32,5 +32,7 @@ jobs:
         run: npx tsc --noEmit
       - name: Verificar lint
         run: npm run lint
+      - name: Testes
+        run: npm test
       - name: Compilar
         run: npm run build
