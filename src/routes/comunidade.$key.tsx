@@ -10,6 +10,7 @@ import { PostCard } from "@/components/community/post-card";
 import { useLiked, useMe } from "@/components/community/use-me";
 import { LumiMascot } from "@/components/lumi-mascot";
 import { TopBar } from "@/components/shell/top-bar";
+import { ReadingProgressLine } from "@/components/reading-progress-line";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   hiddenPosts,
@@ -134,6 +135,8 @@ function WorkPage({ user }: { user: User }) {
 
   return (
     <div className="mx-auto max-w-xl px-4 pb-40 lg:pb-16">
+      {/* Long conversations: a thin line shows how far down you are. */}
+      <ReadingProgressLine label="Progresso nesta conversa" />
       <TopBar title="Conversa" fallback="/comunidade" />
 
       <section className="surface-card mt-2 flex gap-4 rounded-[28px] p-4">
