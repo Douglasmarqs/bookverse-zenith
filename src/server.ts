@@ -47,14 +47,20 @@ function isH3SwallowedErrorBody(body: string): boolean {
 /**
  * Baseline security headers on everything the server renders or proxies
  * (static assets are served by the host's CDN). No script CSP here: Google
- * sign-in and Firebase need a carefully tested policy — only
- * `frame-ancestors`, which stops other sites from framing the app.
+ * sign-in and Firebase need a carefully tested policy, so only
+ * `frame-ancestors`, which stops other sites from framing the app. A
+ * Report-Only policy is proposed in docs (not enabled): see the security
+ * report of this change. The app sets no cookies (Firebase Auth keeps the
+ * session in IndexedDB), so there are no cookie flags to set.
  */
 const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "SAMEORIGIN",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)",
+  // HTTPS only, for two years, subdomains included. Browsers ignore it on
+  // plain http://localhost, so local development is not affected.
+  "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
 };
 
 function withSecurityHeaders(response: Response): Response {

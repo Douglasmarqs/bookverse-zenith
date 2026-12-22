@@ -4,34 +4,26 @@
  * GROQ_API_KEY from the host's environment; without it, answers 503 and
  * the app falls back to the Firebase function.
  */
+import { lumiBody, firstIssue, LUMI_MAX_BODY, type LumiContextInput } from "./api-schemas";
+import {
+  apiError,
+  clientIp,
+  createRateLimiter,
+  isCrossSite,
+  readJsonBody,
+  requestUser,
+} from "./api-guard";
+
 const MODEL = "openai/gpt-oss-120b";
 const VISION_MODEL = "qwen/qwen3.6-27b";
-const MAX_MESSAGES = 20;
-const MAX_LEN = 4000;
 
-interface Msg {
-  role: "user" | "assistant";
-  text: string;
-}
-interface Ctx {
-  bookTitle?: string;
-  bookAuthor?: string;
-  chapterTitle?: string;
-  chapterExcerpt?: string;
-  selectedText?: string;
-  positionLabel?: string;
-  pageImageDataUrl?: string;
-}
+type Ctx = LumiContextInput;
 
-const hits = new Map<string, number[]>();
-function limited(ip: string): boolean {
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60_000);
-  recent.push(now);
-  hits.set(ip, recent);
-  if (hits.size > 5000) hits.clear();
-  return recent.length > 20;
-}
+/** Per address (shared by everyone behind it) and, when the app sends a
+ * verified Firebase token, per account instead. */
+const byIp = createRateLimiter({ limit: 20, windowMs: 60_000 });
+const byUser = createRateLimiter({ limit: 30, windowMs: 60_000 });
+const MAX_REPLY = 12_000;
 
 const s = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 
@@ -56,7 +48,8 @@ function systemPrompt(c: Ctx | null): string {
   return p;
 }
 
-const json = (body: unknown, status = 200) => Response.json(body, { status });
+const json = (body: unknown, status = 200) =>
+  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 /**
  * Which AI to call. On Vercel, AI Gateway accepts the deployment's own OIDC
@@ -109,36 +102,32 @@ function provider(request: Request): Provider | null {
 export async function handleLumi(request: Request): Promise<Response> {
   const ai = provider(request);
   if (!ai) return json({ error: "not-configured" }, 503);
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
-  if (limited(ip)) return json({ error: "Muitas perguntas seguidas — espere um minutinho." }, 429);
+  if (isCrossSite(request)) return apiError("Pedido de outro site.", 403);
+  const user = await requestUser(request);
+  const key = user ? `uid:${user.uid}` : `ip:${clientIp(request)}`;
+  const limiter = user ? byUser : byIp;
+  if (limiter.hit(key)) {
+    return apiError("Muitas perguntas seguidas. Espere um minutinho.", 429, {
+      "Retry-After": String(limiter.retryAfter(key)),
+    });
+  }
 
-  let body: { messages?: Msg[]; context?: Ctx | null };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return json({ error: "Pedido inválido." }, 400);
+  const read = await readJsonBody(request, LUMI_MAX_BODY);
+  if (!read.ok) return apiError(read.error, read.status);
+  const parsed = lumiBody.safeParse(read.data);
+  if (!parsed.success) {
+    const tooMany = parsed.error.issues.some(
+      (i) => i.path[0] === "messages" && i.path.length === 1 && i.code === "too_big",
+    );
+    return apiError(
+      tooMany ? "Conversa muito longa. Comece outra." : firstIssue(parsed.error),
+      400,
+    );
   }
-  const messages = Array.isArray(body.messages) ? body.messages : [];
-  if (!messages.length) return json({ error: "Envie ao menos uma mensagem." }, 400);
-  if (messages.length > MAX_MESSAGES)
-    return json({ error: "Conversa muito longa — comece outra." }, 400);
-  for (const m of messages) {
-    if (
-      !m ||
-      (m.role !== "user" && m.role !== "assistant") ||
-      typeof m.text !== "string" ||
-      !m.text ||
-      m.text.length > MAX_LEN
-    ) {
-      return json({ error: "Mensagem inválida ou muito longa." }, 400);
-    }
-  }
-  const ctx = body.context ?? null;
+  const messages = parsed.data.messages;
+  const ctx: Ctx | null = parsed.data.context ?? null;
   const image = ctx?.pageImageDataUrl;
-  const hasImage =
-    typeof image === "string" &&
-    /^data:image\/(?:jpeg|png);base64,/.test(image) &&
-    image.length <= 4_000_000;
+  const hasImage = typeof image === "string";
 
   try {
     const chat = [
@@ -199,10 +188,10 @@ export async function handleLumi(request: Request): Promise<Response> {
       choices?: { message?: { content?: string }; finish_reason?: string }[];
     };
     if (data.choices?.[0]?.finish_reason === "length") console.warn("[lumi] reply cut by length");
-    const reply = (data.choices?.[0]?.message?.content ?? "").trim();
+    const reply = (data.choices?.[0]?.message?.content ?? "").trim().slice(0, MAX_REPLY);
     return Response.json(
       { reply: reply || "Não consegui pensar em uma resposta agora — tente reformular?" },
-      { headers: { "x-lumi-model": used } },
+      { headers: { "x-lumi-model": used, "Cache-Control": "no-store" } },
     );
   } catch {
     return json({ error: "A Lumi demorou demais para responder." }, 504);
