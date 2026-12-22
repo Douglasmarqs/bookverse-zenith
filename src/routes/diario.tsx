@@ -27,26 +27,17 @@ import {
 } from "@/lib/diary";
 import { subscribeLibrary, type LibraryEntry } from "@/lib/library";
 import { backdropClose } from "@/lib/backdrop";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/diario")({
-  head: () => ({
-    meta: [
-      { title: "Diário de leitura — BookVerse" },
-      {
-        name: "description",
-        content:
-          "Registre como cada leitura te fez sentir: reações, comentários e um histórico vivo dos seus livros.",
-      },
-      { property: "og:title", content: "Diário de leitura — BookVerse" },
-      {
-        property: "og:description",
-        content: "Reações e comentários sobre cada momento de leitura.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Diário de leitura",
+      description:
+        "Registre como cada leitura te fez sentir: reações, comentários e um histórico vivo dos seus livros.",
+      path: "/diario",
+      noindex: true,
+    }),
   component: GuardedDiaryPage,
 });
 

@@ -140,18 +140,16 @@ import {
   type SpellingTable,
 } from "@/lib/orthography";
 import { backdropClose } from "@/lib/backdrop";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/reader/$bookId")({
-  head: () => ({
-    meta: [
-      { title: "Leitor — BookVerse" },
-      {
-        name: "description",
-        content: "Experiência de leitura imersiva, personalizável e sincronizada.",
-      },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Leitor",
+      description: "Experiência de leitura imersiva, personalizável e sincronizada.",
+      path: "/reader",
+      noindex: true,
+    }),
   loader: ({
     params,
   }):

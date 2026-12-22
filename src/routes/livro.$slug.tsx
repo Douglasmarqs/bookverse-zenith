@@ -41,14 +41,16 @@ import { bookPalette } from "@/lib/faux-books";
 import { subscribeAuth } from "@/lib/firebase";
 import { fetchBookMeta, type BookMeta } from "@/lib/google-books";
 import { addToLibrary, slugFor, subscribeLibrary, type LibraryEntry } from "@/lib/library";
+import { bookHead, knownCopy, resolveSlug } from "@/lib/book-seo";
 
 const SOURCES: CatalogSource[] = ["gutenberg", "wikisource", "standard", "archive"];
 
 export const Route = createFileRoute("/livro/$slug")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { title: string; author?: string; source?: CatalogSource; id?: string; cover?: string } => ({
-    title: typeof search.title === "string" ? search.title : "",
+  ): { title?: string; author?: string; source?: CatalogSource; id?: string; cover?: string } => ({
+    // Optional, so a clean /livro/<slug> link stays clean (no "?title=").
+    title: typeof search.title === "string" && search.title ? search.title : undefined,
     author: typeof search.author === "string" ? search.author : undefined,
     source: SOURCES.includes(search.source as CatalogSource)
       ? (search.source as CatalogSource)
@@ -56,60 +58,9 @@ export const Route = createFileRoute("/livro/$slug")({
     id: typeof search.id === "string" ? search.id : undefined,
     cover: typeof search.cover === "string" ? search.cover : undefined,
   }),
-  head: ({ match }) => {
-    const title =
-      (match.search as { title?: string })?.title ||
-      resolveSlug((match.params as { slug?: string })?.slug ?? "").title;
-    return {
-      meta: [
-        { title: `${title} — BookVerse` },
-        { name: "description", content: `Leia ou ouça "${title}" grátis no BookVerse.` },
-        { property: "og:title", content: `${title} — BookVerse` },
-      ],
-    };
-  },
+  head: ({ match }) => bookHead(match.search, match.params.slug),
   component: BookPage,
 });
-
-/**
- * A shared or typed link may carry only the slug (/livro/dom-casmurro).
- * Recover the real title/author from our curated lists, or un-slug it.
- */
-function resolveSlug(slug: string): { title: string; author: string } {
-  const s = decodeURIComponent(slug || "").toLowerCase();
-  if (!s) return { title: "Livro", author: "" };
-  const known: { title: string; author: string }[] = [
-    ...COLLECTIONS.flatMap((c) => c.books.map((b) => ({ title: b.title, author: b.author ?? "" }))),
-    ...LUMI_PICKS.map((p) => ({ title: p.title, author: p.author })),
-  ];
-  const hit =
-    known.find((b) => slugFor(b.title, b.author || undefined) === s) ??
-    known.find((b) => slugFor(b.title) === s) ??
-    known.find((b) => s.startsWith(slugFor(b.title) + "-"));
-  if (hit) return hit;
-  const words = s.split("-").filter(Boolean);
-  const small = new Set([
-    "de",
-    "da",
-    "do",
-    "das",
-    "dos",
-    "e",
-    "o",
-    "a",
-    "os",
-    "as",
-    "no",
-    "na",
-    "em",
-  ]);
-  return {
-    title: words
-      .map((w, i) => (i > 0 && small.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
-      .join(" "),
-    author: "",
-  };
-}
 
 /** Known reading times from our curated lists. */
 function knownMinutes(title: string): number | null {
@@ -128,7 +79,13 @@ function BookPage() {
   const { cover } = search;
   // Curated books open the copy we checked, even from a bare slug link.
   const curated = useMemo(() => curatedBook(title, author || undefined), [title, author]);
-  const pin = !(search.source && search.id) && curated ? pinnedCopy(curated) : null;
+  // Lumi picks outside the collections open their Gutenberg copy too, so
+  // their clean /livro/<slug> link (the canonical URL) shows the same book.
+  const pin = !(search.source && search.id)
+    ? curated
+      ? pinnedCopy(curated)
+      : knownCopy(title, author || undefined)
+    : null;
   const source = search.source ?? pin?.source;
   const id = search.id ?? pin?.id;
   const navigate = useNavigate();

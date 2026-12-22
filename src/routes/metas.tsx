@@ -46,26 +46,17 @@ import { slugFor, subscribeLibrary, type LibraryEntry } from "@/lib/library";
 import { getLocalOnboarding, loadOnboarding, saveOnboarding } from "@/lib/onboarding";
 import { dayKey, useRitual } from "@/lib/ritual";
 import { subscribeUserProfile, type UserProfile } from "@/lib/user-profile";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/metas")({
-  head: () => ({
-    meta: [
-      { title: "Metas e hábitos de leitura — BookVerse" },
-      {
-        name: "description",
-        content:
-          "Defina sua meta anual de livros, acompanhe sua sequência de dias lendo e veja o ritmo necessário para bater o desafio.",
-      },
-      { property: "og:title", content: "Metas e hábitos de leitura — BookVerse" },
-      {
-        property: "og:description",
-        content: "Meta anual, sequência de leitura e progresso das suas estantes.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Metas e hábitos de leitura",
+      description:
+        "Defina sua meta anual de livros, acompanhe sua sequência de dias lendo e veja o ritmo necessário para bater o desafio.",
+      path: "/metas",
+      noindex: true,
+    }),
   component: GuardedMetasPage,
 });
 

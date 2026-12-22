@@ -28,13 +28,18 @@ import { markStarted, OFFLINE_UID } from "@/lib/nav";
 import { saveOnboarding, type ReadingMoment } from "@/lib/onboarding";
 import { enablePushReminder } from "@/lib/push";
 import { requestNotificationPermission } from "@/lib/reading-reminder";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/bem-vindo")({
   validateSearch: (search: Record<string, unknown>): { redirect?: string } =>
     typeof search.redirect === "string" ? { redirect: search.redirect } : {},
-  head: () => ({
-    meta: [{ title: "Bem-vindo — BookVerse" }, { name: "robots", content: "noindex" }],
-  }),
+  head: () =>
+    pageHead({
+      name: "Bem-vindo",
+      description: "Escolha seus gostos e comece a ler no BookVerse.",
+      path: "/bem-vindo",
+      noindex: true,
+    }),
   component: Onboarding,
 });
 

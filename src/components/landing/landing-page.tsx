@@ -203,8 +203,13 @@ function DesktopHero() {
           >
             <i className="h-2 w-2 rounded-full bg-success" /> Mais de 70 mil livros grátis
           </motion.span>
-          <motion.h1
+          {/* The phone welcome above holds the page's one <h1> (both are in the
+              HTML; CSS shows one). This keeps a level-1 heading for screen
+              readers on desktop without a second <h1> for crawlers. */}
+          <motion.p
             {...rise(0.05)}
+            role="heading"
+            aria-level={1}
             className="mt-6 font-display text-[clamp(4.2rem,7vw,6.4rem)] leading-[0.92] tracking-[-0.055em]"
           >
             Todo livro.
@@ -212,7 +217,7 @@ function DesktopHero() {
             Um toque.
             <br />
             <span className="text-gold">Leia ou ouça.</span>
-          </motion.h1>
+          </motion.p>
           <motion.p
             {...rise(0.1)}
             className="mt-6 max-w-[34rem] text-[19px] leading-relaxed text-muted-foreground"

@@ -11,17 +11,16 @@ import { forgetDeviceBook, formatBytes, useDeviceBooks, type DeviceBook } from "
 import { KIND_LABEL } from "@/lib/importers";
 import { clearFinishedImports, useImportQueue } from "@/lib/import-queue";
 import { setPdfMode, usePdfMode, type PdfMode } from "@/lib/pdf-mode";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/downloads")({
-  head: () => ({
-    meta: [
-      { title: "Downloads e arquivos — BookVerse" },
-      {
-        name: "description",
-        content: "Livros salvos neste aparelho, importações em andamento e como abrir PDFs.",
-      },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Downloads e arquivos",
+      description: "Livros salvos neste aparelho, importações em andamento e como abrir PDFs.",
+      path: "/downloads",
+      noindex: true,
+    }),
   component: DownloadsPage,
 });
 

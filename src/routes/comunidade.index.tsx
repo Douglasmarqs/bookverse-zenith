@@ -19,11 +19,18 @@ import {
   type CommunityPost,
   type CommunityWork,
 } from "@/lib/community";
+import { pageHead } from "@/lib/seo";
 
 type Tab = "agora" | "alta" | "recomendacoes";
 
 export const Route = createFileRoute("/comunidade/")({
-  head: () => ({ meta: [{ title: "Comunidade — BookVerse" }] }),
+  head: () =>
+    pageHead({
+      name: "Comunidade",
+      description: "Conversas, recomendações e trechos de leitores do BookVerse.",
+      path: "/comunidade",
+      noindex: true,
+    }),
   validateSearch: (s: Record<string, unknown>): { aba?: Tab } => ({
     aba: s.aba === "alta" || s.aba === "recomendacoes" ? s.aba : undefined,
   }),

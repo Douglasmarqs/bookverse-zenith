@@ -18,17 +18,16 @@ import { UserAvatar } from "@/components/user-avatar";
 import { getLevelInfo } from "@/lib/achievements";
 import { subscribeAuth } from "@/lib/firebase";
 import { periodEnd, subscribeRanking, type RankingMetric, type RankingRow } from "@/lib/ranking";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/ranking")({
-  head: () => ({
-    meta: [
-      { title: "Ranking — BookVerse" },
-      {
-        name: "description",
-        content: "Ranking de leitura com dados reais da comunidade BookVerse.",
-      },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Ranking",
+      description: "Ranking de leitura da comunidade BookVerse, por XP e sequência.",
+      path: "/ranking",
+      noindex: true,
+    }),
   component: RankingPage,
 });
 

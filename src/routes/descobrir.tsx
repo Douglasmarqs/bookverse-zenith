@@ -49,6 +49,7 @@ import { LumiAskBar } from "@/components/lumi-ask-bar";
 import { LangTag } from "@/components/lang-tag";
 import { slugFor } from "@/lib/library";
 import { gutenbergReaderId } from "@/lib/public-domain";
+import { exploreHead } from "@/lib/seo-pages";
 
 const SOURCES: CatalogSource[] = ["gutenberg", "wikisource", "standard", "archive"];
 
@@ -63,16 +64,7 @@ export const Route = createFileRoute("/descobrir")({
         ? (search.fonte as CatalogSource)
         : undefined,
   }),
-  head: () => ({
-    meta: [
-      { title: "Explorar — BookVerse" },
-      {
-        name: "description",
-        content:
-          "Busque em Project Gutenberg, Wikisource, Standard Ebooks e Internet Archive ao mesmo tempo. Livros grátis e legais, para ler ou baixar.",
-      },
-    ],
-  }),
+  head: ({ match }) => exploreHead(match.search),
   component: ExplorarPage,
 });
 

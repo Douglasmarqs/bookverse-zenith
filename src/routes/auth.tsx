@@ -17,6 +17,7 @@ import { BookArt } from "@/components/book-art";
 import { LogoMark } from "@/components/brand/logo";
 import { fauxBookFor } from "@/lib/faux-books";
 import { useLastBook } from "@/lib/nav";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (
@@ -25,17 +26,14 @@ export const Route = createFileRoute("/auth")({
     redirect: typeof search.redirect === "string" ? search.redirect : undefined,
     ...(search.modo === "criar" ? { modo: "criar" as const } : {}),
   }),
-  head: () => ({
-    meta: [
-      { title: "Entrar — BookVerse" },
-      {
-        name: "description",
-        content:
-          "Entre na sua conta BookVerse para sincronizar sua biblioteca e progresso em qualquer dispositivo.",
-      },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Entrar",
+      description:
+        "Entre na sua conta BookVerse para sincronizar sua biblioteca e progresso em qualquer dispositivo.",
+      path: "/auth",
+      noindex: true,
+    }),
   component: AuthPage,
 });
 

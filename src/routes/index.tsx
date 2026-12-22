@@ -5,18 +5,10 @@ import { LandingPage } from "@/components/landing/landing-page";
 import { HomeScreen } from "@/components/home/home-screen";
 import { SESSION_HINT_KEY, useAuthState } from "@/hooks/use-auth-user";
 import { useStarted } from "@/lib/nav";
+import { homeHead } from "@/lib/seo-pages";
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "BookVerse — todo livro, a um toque" },
-      {
-        name: "description",
-        content:
-          "Milhares de clássicos gratuitos, seus EPUBs e PDFs e um leitor confortável com metas, diário e a Lumi, sua IA de leitura.",
-      },
-    ],
-  }),
+  head: () => homeHead(),
   component: Home,
 });
 
