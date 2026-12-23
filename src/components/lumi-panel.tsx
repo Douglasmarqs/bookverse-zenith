@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useDragControls } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, Loader2, Trash2, X } from "lucide-react";
 import { LumiFace } from "@/components/brand/lumi";
 import { LumiMascot } from "@/components/lumi-mascot";
@@ -11,6 +11,8 @@ import {
 } from "@/lib/lumi-panel-store";
 import { askLumi, type LumiMessage } from "@/lib/lumi";
 import { subscribeAuth } from "@/lib/firebase";
+import { useSheetDrag } from "@/hooks/use-sheet-drag";
+import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import {
   clearLumiHistory,
   contextKeyFor,
@@ -69,7 +71,9 @@ export function LumiPanel() {
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const dragControls = useDragControls();
+  const sheet = useSheetDrag(closeLumiPanel);
+  // Typing on a phone: the panel rides on top of the keyboard.
+  const kb = useKeyboardInset(open);
   const autoPromptRef = useRef<string | null>(null);
   const contextKey = contextKeyFor(context?.bookTitle, context?.topic);
   const canPersist = !!user && !user.isAnonymous;
@@ -176,7 +180,10 @@ export function LumiPanel() {
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[100] flex items-end justify-center lg:items-stretch lg:justify-end">
+        <div
+          className="fixed inset-0 z-[100] flex items-end justify-center lg:items-stretch lg:justify-end"
+          style={kb.inset ? { paddingBottom: kb.inset } : undefined}
+        >
           <motion.button
             type="button"
             aria-label="Fechar"
@@ -187,23 +194,19 @@ export function LumiPanel() {
             className="absolute inset-0 cursor-default bg-black/35 backdrop-blur-[2px]"
           />
           <motion.div
+            ref={sheet.sheetRef}
             role="dialog"
             aria-label="Lumi"
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ type: "spring", stiffness: 360, damping: 36 }}
-            drag="y"
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.5 }}
-            dragListener={false}
-            dragControls={dragControls}
-            onDragEnd={(_, i) => (i.offset.y > 100 || i.velocity.y > 600) && closeLumiPanel()}
+            {...sheet.presence}
+            style={{
+              y: sheet.y,
+              ...(kb.inset ? { maxHeight: Math.max(260, kb.height - 12) } : null),
+            }}
             className="relative flex max-h-[86dvh] w-full max-w-lg flex-col rounded-t-[30px] bg-card shadow-2xl lg:h-full lg:max-h-none lg:max-w-md lg:rounded-none lg:rounded-l-[30px]"
           >
             <div
-              className="flex cursor-grab touch-none justify-center pb-1 pt-3 lg:hidden"
-              onPointerDown={(e) => dragControls.start(e)}
+              {...sheet.handleProps}
+              className="-mb-3 flex h-11 cursor-grab touch-none justify-center pt-3 lg:hidden"
             >
               <span className="h-[5px] w-10 rounded-full bg-border" />
             </div>

@@ -51,6 +51,7 @@ import {
   Copy,
   BookA,
   MessagesSquare,
+  Download,
 } from "lucide-react";
 import "@fontsource-variable/newsreader/opsz.css";
 import "@fontsource-variable/newsreader/opsz-italic.css";
@@ -101,6 +102,7 @@ import {
   subscribeAnnotations,
   addHighlight,
   removeHighlight,
+  restoreHighlight,
   updateHighlightColor,
   updateHighlightNote,
   bookmarkAt,
@@ -141,6 +143,16 @@ import {
 } from "@/lib/orthography";
 import { backdropClose } from "@/lib/backdrop";
 import { pageHead } from "@/lib/seo";
+import {
+  HIGHLIGHT_ACCENT,
+  HIGHLIGHT_COLORS,
+  HIGHLIGHT_NAME,
+  highlightBackground,
+  highlightUnderline,
+} from "@/components/reader/highlight-palette";
+import { HighlightNoteEditor } from "@/components/reader/highlight-note-editor";
+import { ProgressButton } from "@/components/progress-button";
+import { buildHighlightsMarkdown, markdownFileName } from "@/lib/annotations-export";
 
 export const Route = createFileRoute("/reader/$bookId")({
   head: () =>
@@ -645,22 +657,6 @@ function GutenbergBookLoader({ uid, gutenbergId }: { uid: string; gutenbergId: n
   return <ReaderPage uid={uid} book={book} />;
 }
 
-const HIGHLIGHT_ACCENT: Record<HighlightColor, string> = {
-  gold: "#FFE066",
-  green: "#A7F3C5",
-  blue: "#A9CBFF",
-  pink: "#FFB4C8",
-  lilac: "#D6C6FF",
-};
-
-const HIGHLIGHT_BG: Record<HighlightColor, string> = {
-  gold: "rgba(255,224,102,0.62)",
-  green: "rgba(120,220,160,0.42)",
-  blue: "rgba(130,175,255,0.40)",
-  pink: "rgba(255,150,180,0.40)",
-  lilac: "rgba(190,170,255,0.42)",
-};
-
 const THEME_STYLES = {
   light: {
     bg: "#FFFFFF",
@@ -869,7 +865,6 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   });
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
   const [editingNoteFor, setEditingNoteFor] = useState<string | null>(null);
-  const [noteDraft, setNoteDraft] = useState("");
   const [saved, setSaved] = useState(true);
   const [hydrated, setHydrated] = useState(false);
   // Opening a book shows a small "where you are" card instead of the whole
@@ -952,6 +947,12 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
     controlsTimer.current = setTimeout(() => setControlsVisible(false), 3600);
   }, []);
+  // Typing a note: the reading bars would cover the field, so they step away.
+  useEffect(() => {
+    if (!editingNoteFor) return;
+    if (controlsTimer.current) clearTimeout(controlsTimer.current);
+    setControlsVisible(false);
+  }, [editingNoteFor]);
 
   const openedAtRef = useRef(0);
   useEffect(() => {
@@ -2548,12 +2549,42 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     openLumiPanel({ ...base, ...map });
   }
 
+  /**
+   * Removes a highlight (tapping its colour again, "Remover", the list),
+   * with a toast that can put it back, note included.
+   */
+  async function removeHighlightWithUndo(highlight: Highlight) {
+    // The saved copy (original offsets), not the one mapped to the
+    // updated spelling on screen.
+    const saved = annotations.highlights.find((h) => h.id === highlight.id) ?? highlight;
+    if (activeHighlightId === highlight.id) setActiveHighlightId(null);
+    if (editingNoteFor === highlight.id) setEditingNoteFor(null);
+    try {
+      await removeHighlight(uid, book.id, highlight.id);
+      navigator.vibrate?.([4, 40, 4]);
+      toast("Destaque removido", {
+        id: `hl-removed-${highlight.id}`,
+        duration: 6000,
+        action: {
+          label: "Desfazer",
+          onClick: () => {
+            void restoreHighlight(uid, book.id, saved).catch((err) =>
+              toast.error(describeFirestoreError(err, "Não foi possível desfazer agora.")),
+            );
+          },
+        },
+      });
+    } catch (err) {
+      toast.error(describeFirestoreError(err, "Não foi possível remover o destaque agora."));
+    }
+  }
+
   async function handleHighlightColor(color: HighlightColor, openNote = false) {
     try {
       if (activeHighlight) {
+        // Tapping the colour that is already on takes the highlight off.
         if (activeHighlight.color === color) {
-          await removeHighlight(uid, book.id, activeHighlight.id);
-          setActiveHighlightId(null);
+          await removeHighlightWithUndo(activeHighlight);
         } else {
           await updateHighlightColor(uid, book.id, activeHighlight.id, color);
         }
@@ -2590,9 +2621,9 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       window.getSelection()?.removeAllRanges();
       setSelectedPassage(null);
       if (openNote && first) {
-        setActiveHighlightId(first.id);
+        // Straight to the note: no highlight menu over the field.
+        setActiveHighlightId(null);
         setEditingNoteFor(first.id);
-        setNoteDraft("");
       }
     } catch (err) {
       toast.error(describeFirestoreError(err, "Não foi possível salvar o destaque agora."));
@@ -2626,14 +2657,61 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     }
   }
 
-  async function handleSaveNote(highlightId: string) {
+  /** Saves a note (the editor calls it as you type, a moment after you stop). */
+  async function handleSaveNote(highlightId: string, note: string) {
     try {
-      await updateHighlightNote(uid, book.id, highlightId, noteDraft.trim());
-      setEditingNoteFor(null);
-      setNoteDraft("");
-      toast.success("Anotação salva.");
+      await updateHighlightNote(uid, book.id, highlightId, note);
     } catch (err) {
-      toast.error(describeFirestoreError(err, "Não foi possível salvar a anotação agora."));
+      throw new Error(describeFirestoreError(err, "Não foi possível salvar a nota agora."));
+    }
+  }
+
+  // "Exportar grifos": the button itself shows the progress.
+  const [exportProgress, setExportProgress] = useState<number | null>(null);
+  const [exportDone, setExportDone] = useState(false);
+  async function handleExportHighlights() {
+    if (exportProgress !== null || annotations.highlights.length === 0) return;
+    setExportDone(false);
+    setExportProgress(0);
+    const started = performance.now();
+    try {
+      const md = await buildHighlightsMarkdown(
+        { title: book.title, author: book.author, chapters: book.chapters },
+        annotations.highlights,
+        { onProgress: setExportProgress, chunk: 25 },
+      );
+      // Let the fill reach the end before the file appears.
+      const wait = 450 - (performance.now() - started);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      const name = markdownFileName(book.title);
+      const file = new File([md], name, { type: "text/markdown" });
+      let shared = false;
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: `Grifos de ${book.title}` });
+          shared = true;
+        } catch (err) {
+          if (err instanceof Error && err.name === "AbortError") shared = true;
+        }
+      }
+      if (!shared) {
+        const url = URL.createObjectURL(file);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+      setExportDone(true);
+      setTimeout(() => {
+        setExportDone(false);
+        setExportProgress(null);
+      }, 1800);
+    } catch {
+      setExportProgress(null);
+      toast.error("Não foi possível exportar os grifos agora.");
     }
   }
 
@@ -2774,6 +2852,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               }}
             >
               <HighlightedParagraph
+                readerTheme={settings.theme}
                 text={p}
                 highlights={paragraphHighlights}
                 activeHighlightId={activeHighlightId}
@@ -2793,9 +2872,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                   key={highlight.id}
                   data-reader-action="true"
                   onClick={() => {
-                    setActiveHighlightId(highlight.id);
                     setEditingNoteFor(highlight.id);
-                    setNoteDraft(highlight.note ?? "");
                   }}
                   className="mb-4 mt-1 flex items-start gap-2 rounded-lg border-l-2 py-1 pl-3 pr-2 text-left text-sm italic"
                   style={{ borderColor: theme.accent, color: theme.muted }}
@@ -2807,43 +2884,15 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             <div style={{ height: String(settings.paragraphSpacing) + "em" }} />
 
             {editingHighlight && (
-              <div
-                data-reader-action="true"
-                className="mb-6 -mt-1 rounded-lg border p-3"
-                style={{ borderColor: theme.rule }}
-              >
-                <textarea
-                  autoFocus
-                  value={noteDraft}
-                  onChange={(e) => setNoteDraft(e.target.value)}
-                  placeholder="Escreva uma anotação sobre este trecho..."
-                  rows={3}
-                  className="w-full resize-none rounded-md border bg-transparent p-2 text-sm outline-none"
-                  style={{
-                    borderColor: theme.rule,
-                    color: theme.fg,
-                    fontFamily: "var(--font-sans)",
-                  }}
-                />
-                <div className="mt-2 flex justify-end gap-2">
-                  <button
-                    onClick={() => {
-                      setEditingNoteFor(null);
-                      setNoteDraft("");
-                    }}
-                    className="rounded-full px-3 py-1.5 text-xs hover:opacity-70"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    onClick={() => void saveNoteRef.current(editingHighlight.id)}
-                    className="rounded-full px-3 py-1.5 text-xs font-medium"
-                    style={{ backgroundColor: theme.accent, color: theme.bg }}
-                  >
-                    Salvar nota
-                  </button>
-                </div>
-              </div>
+              <HighlightNoteEditor
+                key={editingHighlight.id}
+                initialNote={editingHighlight.note ?? ""}
+                excerpt={editingHighlight.excerpt.slice(0, 80)}
+                floating={settings.mode === "paginated"}
+                theme={theme}
+                onSave={(note) => saveNoteRef.current(editingHighlight.id, note)}
+                onClose={() => setEditingNoteFor(null)}
+              />
             )}
           </div>
         );
@@ -2852,11 +2901,11 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       chapter,
       chapterHighlights,
       editingNoteFor,
-      noteDraft,
       activeHighlightId,
       settings.alignment,
       settings.paragraphSpacing,
       settings.mode,
+      settings.theme,
       theme,
     ],
   );
@@ -2875,11 +2924,16 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       {!settings.focusMode && (
         <p
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 z-20 truncate px-16 pt-[calc(env(safe-area-inset-top)+0.6rem)] text-center text-xs font-semibold transition-opacity duration-300 lg:hidden"
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 truncate px-16 pb-3 pt-[calc(env(safe-area-inset-top)+0.6rem)] text-center text-xs font-semibold transition-opacity duration-300 lg:hidden"
           style={{
             color: theme.muted,
             opacity: controlsVisible ? 0 : 1,
             fontFamily: "var(--font-sans)",
+            // Scrolling text passes under the title: fade it out there.
+            background:
+              settings.mode === "scroll"
+                ? `linear-gradient(to bottom, ${theme.bg} 70%, transparent)`
+                : undefined,
           }}
         >
           {book.title}
@@ -3398,7 +3452,8 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                         label: "Nota",
                         on: () => {
                           setEditingNoteFor(activeHighlight.id);
-                          setNoteDraft(activeHighlight.note ?? "");
+                          // The menu would sit over the note being typed.
+                          setActiveHighlightId(null);
                         },
                       },
                       {
@@ -3426,10 +3481,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                       {
                         icon: Trash2,
                         label: "Remover",
-                        on: () => {
-                          void removeHighlight(uid, book.id, activeHighlight.id);
-                          setActiveHighlightId(null);
-                        },
+                        on: () => void removeHighlightWithUndo(activeHighlight),
                       },
                       {
                         icon: LumiIcon as unknown as typeof List,
@@ -3555,37 +3607,45 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                     </button>
                   </div>
                   <div className="mt-2 flex items-center gap-2 py-1 pl-1">
-                    {(["gold", "green", "blue", "pink", "lilac"] as HighlightColor[]).map(
-                      (color, i) => (
-                        <motion.button
-                          key={color}
-                          data-reader-action="true"
-                          onClick={() => void handleHighlightColor(color)}
-                          aria-label={`Destacar em ${color}`}
-                          initial={{ scale: 0.2, opacity: 0, y: 6 }}
-                          animate={{ scale: 1, opacity: 1, y: 0 }}
-                          transition={{
-                            type: "spring",
-                            stiffness: 620,
-                            damping: 18,
-                            delay: 0.06 + i * 0.04,
+                    {HIGHLIGHT_COLORS.map((color, i) => (
+                      <motion.button
+                        key={color}
+                        data-reader-action="true"
+                        onClick={() => void handleHighlightColor(color)}
+                        aria-label={
+                          activeHighlight?.color === color
+                            ? `Tirar destaque ${HIGHLIGHT_NAME[color]}`
+                            : `Destacar em ${HIGHLIGHT_NAME[color]}`
+                        }
+                        aria-pressed={activeHighlight ? activeHighlight.color === color : undefined}
+                        title={
+                          activeHighlight?.color === color
+                            ? "Toque de novo para tirar o destaque"
+                            : undefined
+                        }
+                        initial={{ scale: 0.2, opacity: 0, y: 6 }}
+                        animate={{ scale: 1, opacity: 1, y: 0 }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 620,
+                          damping: 18,
+                          delay: 0.06 + i * 0.04,
+                        }}
+                        whileTap={{ scale: 0.8 }}
+                        className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full"
+                      >
+                        <span
+                          className="block h-[28px] w-[28px] rounded-full"
+                          style={{
+                            backgroundColor: HIGHLIGHT_ACCENT[color],
+                            boxShadow:
+                              activeHighlight?.color === color
+                                ? "0 0 0 2px #1b1b1d, 0 0 0 4px #fff"
+                                : "inset 0 -2px 0 rgba(0,0,0,.12)",
                           }}
-                          whileTap={{ scale: 0.8 }}
-                          className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full"
-                        >
-                          <span
-                            className="block h-[28px] w-[28px] rounded-full"
-                            style={{
-                              backgroundColor: HIGHLIGHT_ACCENT[color],
-                              boxShadow:
-                                activeHighlight?.color === color
-                                  ? "0 0 0 2px #1b1b1d, 0 0 0 4px #fff"
-                                  : "inset 0 -2px 0 rgba(0,0,0,.12)",
-                            }}
-                          />
-                        </motion.button>
-                      ),
-                    )}
+                        />
+                      </motion.button>
+                    ))}
                     <span className="flex-1" />
                     {tall && (
                       <motion.button
@@ -3669,10 +3729,18 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             }));
           }}
           aria-label="Alternar informação do rodapé"
-          className={`absolute inset-x-0 bottom-0 z-20 px-[30px] pb-[max(1.1rem,env(safe-area-inset-bottom))] pt-2 text-left transition-opacity duration-300 lg:pointer-events-auto lg:px-10 lg:pb-5 lg:opacity-100 ${
+          className={`absolute inset-x-0 bottom-0 z-20 px-[30px] pb-[max(1.1rem,env(safe-area-inset-bottom))] ${settings.mode === "scroll" ? "pt-8" : "pt-2"} text-left transition-opacity duration-300 lg:pointer-events-auto lg:px-10 lg:pb-5 lg:opacity-100 ${
             controlsVisible ? "pointer-events-none opacity-0" : "opacity-100"
           }`}
-          style={{ fontFamily: "var(--font-sans)", color: theme.muted }}
+          style={{
+            fontFamily: "var(--font-sans)",
+            color: theme.muted,
+            // Same for the footer: the text scrolls away under a fade.
+            background:
+              settings.mode === "scroll"
+                ? `linear-gradient(to top, ${theme.bg} 62%, transparent)`
+                : undefined,
+          }}
         >
           <span className="hidden items-center gap-6 text-[12.5px] font-semibold lg:flex">
             <span className="shrink-0">
@@ -4270,48 +4338,68 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                     <p className="mt-3">Selecione um trecho durante a leitura para destacá-lo.</p>
                   </div>
                 ) : (
-                  <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-                    {[...annotations.highlights]
-                      .sort(
-                        (a, b) =>
-                          a.chapterIndex - b.chapterIndex || a.paragraphIndex - b.paragraphIndex,
-                      )
-                      .map((h) => (
-                        <li
-                          key={h.id}
-                          className="rounded-xl border p-3"
-                          style={{ borderColor: theme.rule }}
-                        >
-                          <button
-                            onClick={() => jumpToHighlight(h)}
-                            className="block w-full text-left"
+                  <>
+                    <div className="flex shrink-0 items-center gap-3 px-4 pt-3">
+                      <p className="min-w-0 flex-1 text-[12.5px]" style={{ color: theme.muted }}>
+                        {annotations.highlights.length}{" "}
+                        {annotations.highlights.length === 1 ? "grifo" : "grifos"} neste livro
+                      </p>
+                      <ProgressButton
+                        progress={exportProgress}
+                        done={exportDone}
+                        label="Exportar"
+                        busyLabel="Exportando"
+                        doneLabel="Arquivo pronto"
+                        icon={<Download className="h-4 w-4" strokeWidth={2.2} />}
+                        onClick={() => void handleExportHighlights()}
+                        fill={theme.accent}
+                        className="shrink-0"
+                        style={{ background: theme.rule, color: theme.fg }}
+                      />
+                    </div>
+                    <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+                      {[...annotations.highlights]
+                        .sort(
+                          (a, b) =>
+                            a.chapterIndex - b.chapterIndex || a.paragraphIndex - b.paragraphIndex,
+                        )
+                        .map((h) => (
+                          <li
+                            key={h.id}
+                            className="rounded-xl border p-3"
+                            style={{ borderColor: theme.rule }}
                           >
-                            <p
-                              className="text-sm"
-                              style={{
-                                boxShadow: `inset 3px 0 0 0 ${HIGHLIGHT_ACCENT[h.color]}`,
-                                paddingLeft: 8,
-                              }}
+                            <button
+                              onClick={() => jumpToHighlight(h)}
+                              className="block w-full text-left"
                             >
-                              {h.excerpt}
-                              {h.excerpt.length >= 140 ? "…" : ""}
-                            </p>
-                            {h.note && (
-                              <p className="mt-2 text-xs italic" style={{ color: theme.muted }}>
-                                {h.note}
+                              <p
+                                className="text-sm"
+                                style={{
+                                  boxShadow: `inset 3px 0 0 0 ${HIGHLIGHT_ACCENT[h.color]}`,
+                                  paddingLeft: 8,
+                                }}
+                              >
+                                {h.excerpt}
+                                {h.excerpt.length >= 140 ? "…" : ""}
                               </p>
-                            )}
-                          </button>
-                          <button
-                            onClick={() => void removeHighlight(uid, book.id, h.id)}
-                            className="mt-2 inline-flex items-center gap-1 text-[11px]"
-                            style={{ color: theme.muted }}
-                          >
-                            <Trash2 className="h-3 w-3" /> Remover
-                          </button>
-                        </li>
-                      ))}
-                  </ul>
+                              {h.note && (
+                                <p className="mt-2 text-xs italic" style={{ color: theme.muted }}>
+                                  {h.note}
+                                </p>
+                              )}
+                            </button>
+                            <button
+                              onClick={() => void removeHighlightWithUndo(h)}
+                              className="mt-2 inline-flex items-center gap-1 text-[11px]"
+                              style={{ color: theme.muted }}
+                            >
+                              <Trash2 className="h-3 w-3" /> Remover
+                            </button>
+                          </li>
+                        ))}
+                    </ul>
+                  </>
                 ))}
 
               {tocTab === "bookmarks" &&
@@ -4364,7 +4452,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Buscar palavras neste livro"
-                        className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                        className="min-w-0 flex-1 bg-transparent text-[16px] outline-none"
                         style={{ color: theme.fg }}
                         aria-label="Buscar no livro"
                       />
@@ -4425,11 +4513,13 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
 }
 
 function HighlightedParagraph({
+  readerTheme,
   text,
   highlights,
   activeHighlightId,
   onHighlightClick,
 }: {
+  readerTheme: keyof typeof THEME_STYLES;
   text: string;
   highlights: Highlight[];
   activeHighlightId: string | null;
@@ -4464,10 +4554,11 @@ function HighlightedParagraph({
         }}
         className="cursor-pointer rounded-[0.18em] px-[0.04em] transition-shadow"
         style={{
-          backgroundColor: HIGHLIGHT_BG[range.highlight.color],
+          // Tint chosen per theme so the text keeps AA contrast on it.
+          backgroundColor: highlightBackground(readerTheme, range.highlight.color),
           boxShadow: selected
-            ? `inset 0 -2px 0 ${HIGHLIGHT_ACCENT[range.highlight.color]}, 0 0 0 1px ${HIGHLIGHT_ACCENT[range.highlight.color]}`
-            : `inset 0 -2px 0 ${HIGHLIGHT_ACCENT[range.highlight.color]}`,
+            ? `inset 0 -2px 0 ${highlightUnderline(readerTheme, range.highlight.color)}, 0 0 0 1px ${HIGHLIGHT_ACCENT[range.highlight.color]}`
+            : `inset 0 -2px 0 ${highlightUnderline(readerTheme, range.highlight.color)}`,
           color: "inherit",
         }}
       >
