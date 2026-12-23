@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { LogIn, Search } from "lucide-react";
 
 import { Logo } from "@/components/brand/logo";
+import { scrollToTop } from "@/components/motion/use-scroll-chrome";
 import { MiniPlayer } from "@/components/shell/mini-player";
 import { openCommandPalette } from "@/lib/command-palette-store";
 import { DESKTOP_NAV, DESKTOP_SECONDARY, DISCOVER_SEARCH, isNavActive } from "@/lib/nav";
@@ -11,6 +12,7 @@ import { useAuthState } from "@/hooks/use-auth-user";
 /** Desktop navigation: brand, search, the four destinations and "Lendo agora". */
 export function Sidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr });
   const { user } = useAuthState();
   const signedIn = Boolean(user && !user.isAnonymous);
   return (
@@ -39,6 +41,13 @@ export function Sidebar() {
               data-fly-target={item.to === "/biblioteca" ? "biblioteca" : undefined}
               data-tour={`nav${item.to}`}
               aria-current={active ? "page" : undefined}
+              onClick={(e) => {
+                // Clicking the screen you're on goes back to its top.
+                if (pathname === item.to && (item.to !== "/descobrir" || !searchStr)) {
+                  e.preventDefault();
+                  scrollToTop();
+                }
+              }}
               className={`relative flex h-11 items-center gap-3 rounded-[14px] px-3 text-[15px] font-semibold transition-colors ${
                 active
                   ? "text-background"

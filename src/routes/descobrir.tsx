@@ -47,6 +47,7 @@ import { picksFor } from "@/lib/editorial";
 import { afterPaint, coverIn, flyToLibrary, playBookOpen } from "@/lib/book-motion";
 import { LumiAskBar } from "@/components/lumi-ask-bar";
 import { LangTag } from "@/components/lang-tag";
+import { LargeTitle } from "@/components/shell/large-title";
 import { slugFor } from "@/lib/library";
 import { gutenbergReaderId } from "@/lib/public-domain";
 import { exploreHead } from "@/lib/seo-pages";
@@ -270,7 +271,9 @@ function ExploreHome() {
   return (
     <div className="mx-auto max-w-5xl pb-10 pt-[calc(env(safe-area-inset-top)+0.875rem)] lg:pt-10">
       <motion.div {...rise()} className="px-[22px] lg:px-10">
-        <h1 className="text-[34px] leading-none lg:text-[44px]">Explorar</h1>
+        <LargeTitle compact="Explorar" className="text-[34px] leading-none lg:text-[44px]">
+          Explorar
+        </LargeTitle>
         <div className="mt-4">
           <SearchField
             value={q}

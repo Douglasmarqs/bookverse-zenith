@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
+import { scrollToTop } from "@/components/motion/use-scroll-chrome";
+
 /**
  * The BookVerse mark: an open book whose right page is the brand vermilion.
  * Ink and page colours follow the theme, so it works on light and dark.
@@ -33,7 +35,14 @@ export function Logo({ size = 32, className = "" }: { size?: number; className?:
     <Link
       to="/"
       className={`press group flex items-center gap-2.5 ${className}`}
-      aria-label="BookVerse — início"
+      aria-label="BookVerse, ir para o início"
+      onClick={(e) => {
+        // Already home: the logo glides back to the top instead.
+        if (window.location.pathname === "/" && !window.location.search) {
+          e.preventDefault();
+          scrollToTop();
+        }
+      }}
     >
       <LogoMark size={size} className="transition-transform duration-500 group-hover:-rotate-6" />
       <Wordmark className="text-[1.45rem] leading-none max-[359px]:hidden" />

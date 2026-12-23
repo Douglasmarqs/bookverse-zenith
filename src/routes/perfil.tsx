@@ -29,6 +29,7 @@ import { dayKey, useRitual, type RitualDays } from "@/lib/ritual";
 import { isStandalone, openInstallSheet } from "@/lib/install";
 import { subscribeUserProfile, type UserProfile } from "@/lib/user-profile";
 import { pageHead } from "@/lib/seo";
+import { LargeTitle } from "@/components/shell/large-title";
 
 export const Route = createFileRoute("/perfil")({
   head: () =>
@@ -150,9 +151,12 @@ function MemberVoce({ user }: { user: User }) {
   return (
     <div className="mx-auto max-w-3xl pb-10 pt-[calc(env(safe-area-inset-top)+0.875rem)] lg:pt-10 xl:max-w-6xl">
       <header className="flex items-center justify-between px-[22px] pt-2">
-        <h1 className="font-display text-[44px] leading-none tracking-[-0.035em] lg:text-[56px]">
+        <LargeTitle
+          compact="Você"
+          className="font-display text-[44px] leading-none tracking-[-0.035em] lg:text-[56px]"
+        >
           Você
-        </h1>
+        </LargeTitle>
         <Link
           to="/ajustes"
           aria-label="Ajustes"
@@ -627,9 +631,12 @@ function GuestVoce() {
   return (
     <div className="mx-auto max-w-3xl pb-10 lg:max-w-4xl pt-[calc(env(safe-area-inset-top)+0.875rem)] lg:pt-10">
       <header className="px-[22px] pt-2">
-        <h1 className="font-display text-[44px] leading-none tracking-[-0.035em] lg:text-[56px]">
+        <LargeTitle
+          compact="Você"
+          className="font-display text-[44px] leading-none tracking-[-0.035em] lg:text-[56px]"
+        >
           Você
-        </h1>
+        </LargeTitle>
       </header>
       <section className="mx-4 mt-5 overflow-hidden rounded-[30px] bg-gold px-6 pb-6 pt-5 text-white">
         <div className="flex items-start justify-between gap-3">

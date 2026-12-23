@@ -45,6 +45,7 @@ import {
 import { useRitual } from "@/lib/ritual";
 import { subscribeUserProfile, type UserProfile } from "@/lib/user-profile";
 import { CommunityTeaser } from "@/components/community/home-teaser";
+import { LargeTitle } from "@/components/shell/large-title";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -279,7 +280,10 @@ export function HomeScreen({ user }: { user: User | null }) {
           </div>
         </div>
 
-        <h1 className="mt-4 lg:mt-6">
+        <LargeTitle
+          className="mt-4 lg:mt-6"
+          compact={guest ? greeting(now) : `${greeting(now)}, ${firstName}`}
+        >
           <span
             className={
               guest
@@ -295,7 +299,7 @@ export function HomeScreen({ user }: { user: User | null }) {
               {firstName}
             </span>
           )}
-        </h1>
+        </LargeTitle>
         <p className="mt-2 line-clamp-2 max-w-[34rem] text-[14.5px] leading-snug text-muted-foreground">
           {subtitle}
         </p>

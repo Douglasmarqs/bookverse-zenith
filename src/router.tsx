@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
+import { installScrollKeeper } from "./lib/scroll-keeper";
 
 export const getRouter = () => {
   const queryClient = new QueryClient();
@@ -22,6 +23,9 @@ export const getRouter = () => {
     defaultPreloadDelay: 0,
     defaultPreloadStaleTime: 0,
   });
+
+  // Back/forward also waits for lists that arrive after the page renders.
+  installScrollKeeper();
 
   return router;
 };

@@ -31,8 +31,10 @@ export const Route = createFileRoute("/comunidade/")({
       path: "/comunidade",
       noindex: true,
     }),
-  validateSearch: (s: Record<string, unknown>): { aba?: Tab } => ({
+  validateSearch: (s: Record<string, unknown>): { aba?: Tab; escrever?: true } => ({
     aba: s.aba === "alta" || s.aba === "recomendacoes" ? s.aba : undefined,
+    // Opened from the dock's shortcuts: start with the composer open.
+    escrever: s.escrever === true || s.escrever === "1" ? true : undefined,
   }),
   component: GuardedCommunity,
 });
@@ -65,9 +67,14 @@ const TABS: [Tab, string][] = [
 function CommunityPage({ user }: { user: User }) {
   const me = useMe(user);
   const navigate = useNavigate();
-  const { aba } = Route.useSearch();
+  const { aba, escrever } = Route.useSearch();
   const tab: Tab = aba ?? "agora";
-  const [composer, setComposer] = useState(false);
+  const [composer, setComposer] = useState(Boolean(escrever));
+  // The shortcut's flag is one-shot: drop it so a reload or "back" doesn't
+  // open the composer again.
+  useEffect(() => {
+    if (escrever) void navigate({ to: "/comunidade", search: { aba }, replace: true });
+  }, [escrever, aba, navigate]);
   const [feed, setFeed] = useState<CommunityPost[] | null>(null);
   const [recs, setRecs] = useState<CommunityPost[] | null>(null);
   const [works, setWorks] = useState<CommunityWork[] | null>(null);
