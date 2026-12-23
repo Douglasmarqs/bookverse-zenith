@@ -64,6 +64,14 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
+/** Inside a sheet or dialog fixed to the screen, page scrolling would not help. */
+function inFixedLayer(el: HTMLElement): boolean {
+  for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+    if (getComputedStyle(n).position === "fixed") return true;
+  }
+  return false;
+}
+
 /**
  * Keeps the focused field inside `root` above the keyboard and above our
  * own bottom bars (`bottom` px), scrolling its scroll container. A field
@@ -100,7 +108,11 @@ export function useKeepFocusedVisible(
         { top: r.top + lifted, bottom: r.bottom + lifted },
         { top: v.top + top, bottom: v.top + v.height - bottom },
       );
-      const sc = scrollParent(el);
+      // The nearest scrolling box, or the page itself (regular pages
+      // scroll the document; the reader locks it and nothing moves).
+      const sc =
+        scrollParent(el) ??
+        (inFixedLayer(el) ? null : (document.scrollingElement as HTMLElement | null));
       let rest = delta;
       if (sc && delta !== 0) {
         const before = sc.scrollTop;

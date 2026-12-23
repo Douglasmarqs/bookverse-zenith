@@ -3731,7 +3731,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             }));
           }}
           aria-label="Alternar informação do rodapé"
-          className={`absolute inset-x-0 bottom-0 z-20 px-[30px] pb-[max(1.1rem,env(safe-area-inset-bottom))] pt-2 text-left transition-opacity duration-300 lg:pointer-events-auto lg:px-10 lg:pb-5 lg:opacity-100 ${
+          className={`absolute inset-x-0 bottom-0 z-20 px-[30px] pb-[max(1.1rem,env(safe-area-inset-bottom))] ${settings.mode === "scroll" ? "pt-8" : "pt-2"} text-left transition-opacity duration-300 lg:pointer-events-auto lg:px-10 lg:pb-5 lg:opacity-100 ${
             controlsVisible ? "pointer-events-none opacity-0" : "opacity-100"
           }`}
           style={{
@@ -3740,7 +3740,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             // Same for the footer: the text scrolls away under a fade.
             background:
               settings.mode === "scroll"
-                ? `linear-gradient(to top, ${theme.bg} 72%, transparent)`
+                ? `linear-gradient(to top, ${theme.bg} 62%, transparent)`
                 : undefined,
           }}
         >
