@@ -1075,6 +1075,33 @@
   }
 }
 
+/* A touch target of at least 44 × 44 px around a smaller control (chips,
+   icon buttons, text links), without changing how it looks. Inside a
+   horizontal scroller give the row 4px of vertical padding so the area
+   isn't clipped. */
+@utility tap-44 {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - 44px) / 2));
+  }
+}
+
+/* Lists that cascade in on the first visit of the session (see
+   useStaggerOnce): each item carries its own delay inline. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-stagger] {
+    animation: stagger-rise 460ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+}
+@keyframes stagger-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+
 /* Book spine: vertical title, cloth sheen, gilt band. Set --s-bg/--s-fg. */
 @utility spine {
   writing-mode: vertical-rl;
@@ -1682,7 +1709,8 @@ html[data-theme-switch] *::after {
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    /* Horizontal shelves: books swing in from the edge and out the other. */
+    /* Horizontal shelves: books lean in lightly from the edge and out the
+       other, so the neighbours read as further away than the books in view. */
     .rail-flow > * {
       animation:
         rail-in linear backwards,
@@ -1703,8 +1731,8 @@ html[data-theme-switch] *::after {
 }
 @keyframes rail-in {
   from {
-    opacity: 0.5;
-    transform: perspective(800px) rotateY(-32deg) scale(0.88);
+    opacity: 0.6;
+    transform: perspective(800px) rotateY(-20deg) scale(0.92);
   }
   to {
     opacity: 1;
@@ -1717,8 +1745,8 @@ html[data-theme-switch] *::after {
     transform: none;
   }
   to {
-    opacity: 0.5;
-    transform: perspective(800px) rotateY(32deg) scale(0.88);
+    opacity: 0.6;
+    transform: perspective(800px) rotateY(20deg) scale(0.92);
   }
 }
 @keyframes book-rise {

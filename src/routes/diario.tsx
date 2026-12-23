@@ -9,11 +9,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Loader2, PenLine, Quote, RefreshCw, Share2, Trash2, X } from "lucide-react";
+import { ChevronDown, Loader2, PenLine, Quote, RefreshCw, Share2, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { BookArt } from "@/components/book-art";
 import { Lumi } from "@/components/brand/lumi";
+import { FillBar } from "@/components/motion/count-up";
+import { useStaggerOnce, type StaggerProps } from "@/hooks/use-stagger-once";
 import { TopBar } from "@/components/shell/top-bar";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { describeFirestoreError } from "@/lib/async-utils";
@@ -25,9 +27,12 @@ import {
   type DiaryEntry,
   type DiaryReactionId,
 } from "@/lib/diary";
+import { groupDiaryRuns, runWhen, type DiaryRun } from "@/lib/diary-groups";
 import { subscribeLibrary, type LibraryEntry } from "@/lib/library";
 import { backdropClose } from "@/lib/backdrop";
 import { pageHead } from "@/lib/seo";
+import { progressRatio } from "@/lib/progress-ratio";
+import { subscribeReadingProgress, type StoredReadingProgress } from "@/lib/reader-store";
 
 export const Route = createFileRoute("/diario")({
   head: () =>
@@ -97,14 +102,42 @@ function DiaryPage({ uid }: { uid: string }) {
   const reduce = useReducedMotion();
   const [entries, setEntries] = useState<DiaryEntry[] | null>(null);
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
+  const [progress, setProgress] = useState<StoredReadingProgress[]>([]);
   const [composing, setComposing] = useState(false);
   const [mood, setMood] = useState<DiaryReactionId | "all">("all");
   const [book, setBook] = useState<string | "all">("all");
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const fabBottom = useDockClearance();
+  const stagger = useStaggerOnce("diario", entries !== null);
 
   useEffect(() => {
-    const unsubs = [subscribeDiary(uid, setEntries), subscribeLibrary(uid, setLibrary)];
+    const unsubs = [
+      subscribeDiary(uid, setEntries),
+      subscribeLibrary(uid, setLibrary),
+      subscribeReadingProgress(uid, setProgress),
+    ];
     return () => unsubs.forEach((u) => u());
   }, [uid]);
+
+  /** How far you are in each book of the library, by title. */
+  const ratioByTitle = useMemo(() => {
+    const byReader = new Map(progress.map((p) => [p.bookId, p]));
+    const out = new Map<string, number>();
+    for (const e of library) {
+      if (e.status === "concluido") out.set(e.title, 1);
+      else if (e.readerId && byReader.has(e.readerId))
+        out.set(e.title, progressRatio(byReader.get(e.readerId)));
+    }
+    return out;
+  }, [library, progress]);
+
+  const toggleRun = (key: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   const list = useMemo(() => entries ?? [], [entries]);
   const now = new Date();
@@ -145,8 +178,12 @@ function DiaryPage({ uid }: { uid: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list, monthStart]);
 
-  const filtered = list.filter(
-    (e) => (mood === "all" || e.reaction === mood) && (book === "all" || e.bookTitle === book),
+  const filtered = useMemo(
+    () =>
+      list.filter(
+        (e) => (mood === "all" || e.reaction === mood) && (book === "all" || e.bookTitle === book),
+      ),
+    [list, mood, book],
   );
 
   const grouped = useMemo(() => {
@@ -159,7 +196,13 @@ function DiaryPage({ uid }: { uid: string }) {
       if (last && last.label === label) last.items.push(e);
       else groups.push({ label, items: [e] });
     }
-    return groups;
+    // Inside each month, entries about the same book on the same (or the
+    // next) day fold into one row.
+    let row = 0;
+    return groups.map((g) => ({
+      label: g.label,
+      runs: groupDiaryRuns(g.items, millis).map((run) => ({ run, row: row++ })),
+    }));
   }, [filtered]);
 
   const rise = (d: number) =>
@@ -191,16 +234,24 @@ function DiaryPage({ uid }: { uid: string }) {
           Seu mês em sentimentos
         </p>
         <div className="mt-2 flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <p className="font-display text-[30px] leading-[1.05] tracking-[-0.03em]">
-              {month.top ? `Um mês ${moodWord(month.top)}` : "Página em branco"}
-            </p>
-            <p className="mt-1.5 text-[13.5px] text-white/70">
-              {total === 0
-                ? "Seu primeiro registro do mês começa aqui."
-                : `${total} ${total === 1 ? "registro" : "registros"} em ${month.days} ${month.days === 1 ? "dia" : "dias"}`}
-            </p>
-          </div>
+          {entries === null ? (
+            <div className="min-w-0 flex-1" aria-hidden>
+              <div className="h-[30px] w-40 animate-pulse rounded-lg bg-white/10" />
+              <div className="mt-[3px] h-[30px] w-32 animate-pulse rounded-lg bg-white/10" />
+              <div className="mt-1.5 h-5 w-44 animate-pulse rounded bg-white/10" />
+            </div>
+          ) : (
+            <div className="min-w-0">
+              <p className="font-display text-[30px] leading-[1.05] tracking-[-0.03em]">
+                {month.top ? `Um mês ${moodWord(month.top)}` : "Página em branco"}
+              </p>
+              <p className="mt-1.5 text-[13.5px] text-white/70">
+                {total === 0
+                  ? "Seu primeiro registro do mês começa aqui."
+                  : `${total} ${total === 1 ? "registro" : "registros"} em ${month.days} ${month.days === 1 ? "dia" : "dias"}`}
+              </p>
+            </div>
+          )}
           <motion.span
             key={month.top ?? "none"}
             initial={reduce ? false : { scale: 0.4, rotate: -20, opacity: 0 }}
@@ -209,9 +260,17 @@ function DiaryPage({ uid }: { uid: string }) {
             className="text-[58px] leading-none"
             aria-hidden
           >
-            {month.top ? MOOD[month.top].emoji : "📖"}
+            {entries === null ? "" : month.top ? MOOD[month.top].emoji : "📖"}
           </motion.span>
         </div>
+        {entries === null && (
+          // Room for the feelings bar and its legend, so nothing below jumps.
+          <div aria-hidden>
+            <div className="mt-4 h-3 animate-pulse rounded-full bg-white/10" />
+            <div className="mt-2.5 h-[19px] w-3/4 animate-pulse rounded bg-white/10" />
+            <div className="mt-1 h-[19px] w-1/2 animate-pulse rounded bg-white/10" />
+          </div>
+        )}
         {total > 0 && (
           <>
             <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-white/10">
@@ -275,9 +334,14 @@ function DiaryPage({ uid }: { uid: string }) {
       )}
 
       {/* ── Filters ──────────────────────────────────────────────────── */}
+      {entries === null && (
+        <div className="mt-6 px-4 py-1" aria-hidden>
+          <div className="h-9 w-2/3 animate-pulse rounded-full bg-surface-2" />
+        </div>
+      )}
       {list.length > 0 && (
         <motion.div {...rise(0.12)} className="mt-6">
-          <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-1">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-1">
             <Chip on={mood === "all"} onClick={() => setMood("all")}>
               Todos · {list.length}
             </Chip>
@@ -292,7 +356,7 @@ function DiaryPage({ uid }: { uid: string }) {
             ))}
           </div>
           {books.length > 1 && (
-            <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto px-4 pb-1">
+            <div className="no-scrollbar mt-1 flex gap-2 overflow-x-auto px-4 py-1.5">
               <Chip small on={book === "all"} onClick={() => setBook("all")}>
                 Todos os livros
               </Chip>
@@ -309,9 +373,7 @@ function DiaryPage({ uid }: { uid: string }) {
       {/* ── Timeline ─────────────────────────────────────────────────── */}
       <div className="mt-5 px-4">
         {entries === null ? (
-          <div className="flex items-center gap-3 px-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Abrindo seu diário…
-          </div>
+          <TimelineSkeleton />
         ) : list.length === 0 ? (
           <div className="flex flex-col items-center rounded-[28px] bg-surface-2 px-6 py-10 text-center">
             <Lumi pose="idle" size={84} shadow={false} />
@@ -329,7 +391,22 @@ function DiaryPage({ uid }: { uid: string }) {
             </button>
           </div>
         ) : filtered.length === 0 ? (
-          <p className="px-2 text-[14px] text-muted-foreground">Nenhum registro com esse filtro.</p>
+          <div className="flex flex-col items-center rounded-[28px] bg-surface-2 px-6 py-8 text-center">
+            <p className="text-[15px] font-semibold">Nenhum registro com esse filtro</p>
+            <p className="mt-1 max-w-[280px] text-[13.5px] text-muted-foreground">
+              Os outros registros continuam guardados. Volte para a lista completa.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setMood("all");
+                setBook("all");
+              }}
+              className="press mt-4 h-11 rounded-full bg-foreground px-5 text-[14px] font-semibold text-background"
+            >
+              Mostrar todos
+            </button>
+          </div>
         ) : (
           grouped.map((g) => (
             <section key={g.label} className="mb-6">
@@ -338,9 +415,26 @@ function DiaryPage({ uid }: { uid: string }) {
               </p>
               <ol className="relative space-y-3 border-l-2 border-border/70 pl-4">
                 <AnimatePresence initial={false}>
-                  {g.items.map((e) => (
-                    <EntryCard key={e.id} uid={uid} entry={e} />
-                  ))}
+                  {g.runs.map(({ run, row }) =>
+                    run.items.length === 1 ? (
+                      <EntryCard
+                        key={run.items[0]!.id}
+                        uid={uid}
+                        entry={run.items[0]!}
+                        stagger={stagger(row)}
+                      />
+                    ) : (
+                      <RunCard
+                        key={run.key}
+                        uid={uid}
+                        run={run}
+                        ratio={ratioByTitle.get(run.bookTitle) ?? null}
+                        open={open.has(run.key)}
+                        onToggle={() => toggleRun(run.key)}
+                        stagger={stagger(row)}
+                      />
+                    ),
+                  )}
                 </AnimatePresence>
               </ol>
             </section>
@@ -357,6 +451,7 @@ function DiaryPage({ uid }: { uid: string }) {
             type="button"
             aria-label="Novo registro"
             onClick={() => setComposing(true)}
+            style={fabBottom !== null ? { bottom: fabBottom } : undefined}
             className="press fixed bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] right-5 z-30 grid h-14 w-14 place-items-center rounded-full bg-gold text-primary-foreground shadow-xl lg:bottom-10"
           >
             <PenLine className="h-6 w-6" />
@@ -367,6 +462,39 @@ function DiaryPage({ uid }: { uid: string }) {
       <Composer open={composing} onClose={() => setComposing(false)} uid={uid} library={library} />
     </div>
   );
+}
+
+/**
+ * Space taken by the phone dock (and the "lendo agora" bar above it, when
+ * it shows), so the floating pen sits just above them instead of under.
+ * Null where there is no dock (desktop).
+ */
+function useDockClearance(): number | null {
+  const [px, setPx] = useState<number | null>(null);
+  useEffect(() => {
+    // The phone dock's column (mini player + tab bar); the desktop sidebar
+    // has a nav with the same label but no column parent of its own.
+    const boxes = [...document.querySelectorAll('nav[aria-label="Navegação"]')]
+      .map((n) => n.parentElement)
+      .filter((el): el is HTMLElement => !!el);
+    if (!boxes.length) return;
+    const update = () => {
+      const half = window.innerHeight / 2;
+      const r = boxes
+        .map((el) => el.getBoundingClientRect())
+        .find((x) => x.height > 0 && x.top > half);
+      setPx(r ? Math.round(window.innerHeight - r.top + 14) : null);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    boxes.forEach((el) => ro.observe(el));
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  return px;
 }
 
 function moodWord(id: DiaryReactionId): string {
@@ -407,7 +535,7 @@ function Chip({
       type="button"
       onClick={onClick}
       aria-pressed={on}
-      className={`press shrink-0 whitespace-nowrap rounded-full font-semibold ${
+      className={`press tap-44 shrink-0 whitespace-nowrap rounded-full font-semibold ${
         small ? "h-8 max-w-[200px] truncate px-3 text-[12.5px]" : "h-9 px-3.5 text-[13.5px]"
       } ${on ? "bg-foreground text-background" : "bg-surface-2 text-foreground/80"}`}
     >
@@ -416,7 +544,167 @@ function Chip({
   );
 }
 
-function EntryCard({ uid, entry }: { uid: string; entry: DiaryEntry }) {
+/** Two entry-shaped placeholders while the diary opens. */
+function TimelineSkeleton() {
+  const block = "animate-pulse bg-surface-2";
+  return (
+    <div aria-busy="true" aria-label="Abrindo seu diário">
+      <div className={`mb-2 h-6 w-36 rounded-full ${block}`} />
+      <ol className="space-y-3 border-l-2 border-border/70 pl-4">
+        {[0, 1].map((i) => (
+          <li key={i} className="surface-card overflow-hidden rounded-[24px]">
+            <div className="h-1.5 bg-surface-2" />
+            <div className="flex gap-3.5 p-4">
+              <div className="w-[52px] shrink-0">
+                <div className={`aspect-[2/3] rounded-[4px_8px_8px_4px] ${block}`} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className={`h-4 w-2/3 rounded ${block}`} />
+                <div className={`mt-2 h-3 w-1/3 rounded ${block}`} />
+                <div className={`mt-4 h-3.5 w-full rounded ${block}`} />
+                <div className={`mt-2 h-3.5 w-4/5 rounded ${block}`} />
+                <div className={`mt-4 h-3 w-24 rounded ${block}`} />
+              </div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/**
+ * Several entries about one book in a row: one line with the total, the
+ * feelings and how far the book is read; tap to see each entry.
+ */
+function RunCard({
+  uid,
+  run,
+  ratio,
+  open,
+  onToggle,
+  stagger,
+}: {
+  uid: string;
+  run: DiaryRun<DiaryEntry>;
+  ratio: number | null;
+  open: boolean;
+  onToggle: () => void;
+  stagger?: StaggerProps;
+}) {
+  const reduce = useReducedMotion();
+  const newest = run.items[0]!;
+  const m = MOOD[newest.reaction] ?? MOOD.amei;
+  const moods = [...new Set(run.items.map((e) => e.reaction))];
+  const when = runWhen(run.newest ?? Date.now(), run.oldest ?? Date.now());
+  const panelId = `run-${run.key}`;
+  return (
+    <motion.li
+      initial={false}
+      exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+      className="relative"
+      {...stagger}
+    >
+      <span
+        aria-hidden
+        className="absolute -left-[27px] top-5 grid h-5 w-5 place-items-center rounded-full ring-4 ring-background"
+        style={{ background: m.color }}
+      />
+      <article className="surface-card overflow-hidden rounded-[24px]">
+        <div className="flex h-1.5" style={{ background: m.color }} aria-hidden>
+          {moods.map((id) => (
+            <span key={id} className="h-full flex-1" style={{ background: MOOD[id]?.color }} />
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className="flex w-full gap-3.5 p-4 text-left"
+        >
+          <div className="relative w-[52px] shrink-0 self-start">
+            <span
+              aria-hidden
+              className="absolute inset-0 translate-x-1.5 -translate-y-1 rotate-[4deg] rounded-[4px_8px_8px_4px] bg-surface-2 shadow-[inset_0_0_0_1px_var(--border)]"
+            />
+            <div className="relative">
+              <BookArt title={run.bookTitle} author={run.bookAuthor} cover={newest.bookCover} />
+            </div>
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-[14.5px] font-semibold">{run.bookTitle}</p>
+                <p className="truncate text-[12.5px] text-muted-foreground">{run.bookAuthor}</p>
+              </div>
+              <ChevronDown
+                aria-hidden
+                className={`mt-0.5 h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-300 ${open ? "rotate-180" : ""}`}
+              />
+            </div>
+            <p className="num mt-2 text-[13.5px] font-semibold">
+              {run.items.length} registros <span className="text-muted-foreground">· {when}</span>
+            </p>
+            <p
+              className="mt-1 text-[17px] leading-none"
+              aria-label={moods.map((id) => MOOD[id]?.label).join(", ")}
+            >
+              {moods.map((id) => MOOD[id]?.emoji).join(" ")}
+            </p>
+            {ratio !== null && (
+              <div className="mt-2.5 flex items-center gap-2 text-[12px] font-semibold text-muted-foreground">
+                <FillBar
+                  ratio={ratio}
+                  min={ratio > 0 ? 0.03 : 0}
+                  className="h-1 flex-1 rounded-full bg-surface-2"
+                  fillStyle={{ background: m.color }}
+                />
+                <span className="num shrink-0">
+                  {ratio >= 1 ? "Concluído" : `${Math.round(ratio * 100)}% lido`}
+                </span>
+              </div>
+            )}
+          </div>
+        </button>
+        <AnimatePresence initial={false}>
+          {open && (
+            <motion.div
+              id={panelId}
+              initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+              animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+              exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+              transition={{ duration: reduce ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] }}
+              className="overflow-hidden"
+            >
+              <ol className="space-y-2 border-t border-border px-3 pb-3 pt-3">
+                <AnimatePresence initial={false}>
+                  {run.items.map((e) => (
+                    <EntryCard key={e.id} uid={uid} entry={e} compact />
+                  ))}
+                </AnimatePresence>
+              </ol>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </article>
+    </motion.li>
+  );
+}
+
+function EntryCard({
+  uid,
+  entry,
+  compact = false,
+  stagger,
+}: {
+  uid: string;
+  entry: DiaryEntry;
+  /** Inside a book's group: no cover or title, they're on the group. */
+  compact?: boolean;
+  stagger?: StaggerProps;
+}) {
+  const reduce = useReducedMotion();
   const [confirm, setConfirm] = useState(false);
   const [removing, setRemoving] = useState(false);
   const m = MOOD[entry.reaction] ?? MOOD.amei;
@@ -464,13 +752,81 @@ function EntryCard({ uid, entry }: { uid: string; entry: DiaryEntry }) {
     }
   }
 
+  const actions = (
+    <span className="flex items-center gap-1">
+      <button
+        type="button"
+        aria-label="Compartilhar registro"
+        onClick={() => void share()}
+        className="press tap-44 grid h-9 w-9 place-items-center rounded-full text-muted-foreground"
+      >
+        <Share2 className="h-[17px] w-[17px]" />
+      </button>
+      <button
+        type="button"
+        aria-label={confirm ? "Toque de novo para apagar" : "Apagar registro"}
+        onClick={() => void remove()}
+        disabled={removing}
+        className={`press tap-44 flex h-9 items-center justify-center gap-1 rounded-full px-2.5 text-[12.5px] font-semibold ${
+          confirm ? "bg-destructive text-white" : "text-muted-foreground"
+        }`}
+      >
+        {removing ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Trash2 className="h-[17px] w-[17px]" />
+        )}
+        {confirm && "Apagar?"}
+      </button>
+    </span>
+  );
+  const exit = reduce ? { opacity: 0 } : { opacity: 0, height: 0 };
+
+  if (compact)
+    return (
+      <motion.li
+        initial={false}
+        animate={{ opacity: removing ? 0.4 : 1 }}
+        exit={exit}
+        className="rounded-[18px] bg-surface-2/70 px-3.5 pb-1.5 pt-3"
+      >
+        <span
+          className="inline-flex rounded-full px-2.5 py-1 text-[12px] font-semibold"
+          style={{ background: `${m.color}22`, color: m.color }}
+        >
+          {m.emoji} {m.label}
+        </span>
+        {entry.quote && (
+          <blockquote
+            data-selectable=""
+            className="mt-2.5 border-l-[3px] pl-3 font-display text-[15px] italic leading-snug text-foreground/90"
+            style={{ borderColor: m.color }}
+          >
+            “{entry.quote}”
+          </blockquote>
+        )}
+        {entry.note && (
+          <p
+            data-selectable=""
+            className="mt-2 whitespace-pre-wrap text-[14px] leading-relaxed text-foreground/85"
+          >
+            {entry.note}
+          </p>
+        )}
+        <div className="mt-1.5 flex items-center justify-between">
+          <span className="num text-[11.5px] capitalize text-faint">{when}</span>
+          {actions}
+        </div>
+      </motion.li>
+    );
+
   return (
     <motion.li
-      layout
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: removing ? 0.4 : 1, y: 0 }}
-      exit={{ opacity: 0, x: -30, height: 0 }}
+      initial={false}
+      animate={{ opacity: removing ? 0.4 : 1 }}
+      exit={exit}
       className="relative"
+      {...stagger}
     >
       <span
         aria-hidden
@@ -515,32 +871,7 @@ function EntryCard({ uid, entry }: { uid: string; entry: DiaryEntry }) {
             )}
             <div className="mt-3 flex items-center justify-between">
               <span className="num text-[11.5px] capitalize text-faint">{when}</span>
-              <span className="flex items-center gap-1">
-                <button
-                  type="button"
-                  aria-label="Compartilhar registro"
-                  onClick={() => void share()}
-                  className="press grid h-9 w-9 place-items-center rounded-full text-muted-foreground"
-                >
-                  <Share2 className="h-[17px] w-[17px]" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={confirm ? "Toque de novo para apagar" : "Apagar registro"}
-                  onClick={() => void remove()}
-                  disabled={removing}
-                  className={`press flex h-9 items-center justify-center gap-1 rounded-full px-2.5 text-[12.5px] font-semibold ${
-                    confirm ? "bg-destructive text-white" : "text-muted-foreground"
-                  }`}
-                >
-                  {removing ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-[17px] w-[17px]" />
-                  )}
-                  {confirm && "Apagar?"}
-                </button>
-              </span>
+              {actions}
             </div>
           </div>
         </div>
