@@ -46,12 +46,16 @@ export function TopBar({
   fallback,
   right,
   className = "",
+  titleAs = "h1",
 }: {
   title?: ReactNode;
+  /** The page's main heading by default; "p" where the page has its own h1. */
+  titleAs?: "h1" | "p";
   fallback?: Fallback;
   right?: ReactNode;
   className?: string;
 }) {
+  const TitleTag = titleAs;
   const tucked = useScrollTucked(72);
   // Never hide the back button while it (or the action) has keyboard focus.
   const [focused, setFocused] = useState(false);
@@ -66,9 +70,9 @@ export function TopBar({
     >
       <BackButton fallback={fallback} />
       {title ? (
-        <p className="min-w-0 flex-1 truncate text-center font-sans text-[16.5px] font-bold tracking-normal">
+        <TitleTag className="min-w-0 flex-1 truncate text-center font-sans text-[16.5px] font-bold leading-normal tracking-normal">
           {title}
-        </p>
+        </TitleTag>
       ) : (
         <span className="flex-1" />
       )}

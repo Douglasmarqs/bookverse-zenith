@@ -35,7 +35,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function TermsPage() {
   return (
     <div className="mx-auto max-w-3xl px-5 pb-16 md:px-8 lg:pt-16">
-      <TopBar title="Termos de uso" className="mb-4" />
+      <TopBar titleAs="p" title="Termos de uso" className="mb-4" />
       <p className="text-[11px] uppercase tracking-[0.28em] text-gold">Termos</p>
       <h1 className="mt-2 font-display text-4xl font-medium md:text-5xl">Termos de uso</h1>
       <p className="mt-3 text-[13px] text-faint">Atualizados em 22 de dezembro de 2026.</p>

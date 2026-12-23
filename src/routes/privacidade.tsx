@@ -35,7 +35,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function PrivacyPage() {
   return (
     <div className="mx-auto max-w-3xl px-5 pb-16 md:px-8 lg:pt-16">
-      <TopBar title="Privacidade" className="mb-4" />
+      <TopBar titleAs="p" title="Privacidade" className="mb-4" />
       <p className="text-[11px] uppercase tracking-[0.28em] text-gold">Privacidade</p>
       <h1 className="mt-2 font-display text-4xl font-medium md:text-5xl">
         Política de privacidade

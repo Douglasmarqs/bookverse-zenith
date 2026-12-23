@@ -12,7 +12,7 @@ export const Route = createFileRoute("/sobre")({
     }),
   component: () => (
     <div className="mx-auto max-w-3xl px-5 pb-16 md:px-8 lg:pt-16">
-      <TopBar title="Sobre" className="mb-4" />
+      <TopBar titleAs="p" title="Sobre" className="mb-4" />
       <p className="text-[11px] uppercase tracking-[0.28em] text-gold">Sobre</p>
       <h1 className="mt-2 font-display text-4xl font-medium md:text-5xl">O que é o BookVerse</h1>
       <div className="mt-6 space-y-4 text-muted-foreground leading-relaxed">

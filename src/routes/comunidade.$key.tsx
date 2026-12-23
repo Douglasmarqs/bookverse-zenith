@@ -144,7 +144,7 @@ function WorkPage({ user }: { user: User }) {
     <div className="mx-auto max-w-xl px-4 pb-40 lg:pb-16">
       {/* Long conversations: a thin line shows how far down you are. */}
       <ReadingProgressLine label="Progresso nesta conversa" />
-      <TopBar title="Conversa" fallback="/comunidade" />
+      <TopBar titleAs="p" title="Conversa" fallback="/comunidade" />
 
       <section className="surface-card mt-2 flex gap-4 rounded-[28px] p-4">
         <Link {...bookLink} className="press w-[86px] shrink-0">

@@ -618,6 +618,7 @@ function SearchView({ initial, fonte }: { initial: string; fonte?: CatalogSource
 
   return (
     <div className="mx-auto max-w-4xl pb-10 pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:pt-10">
+      <h1 className="sr-only">{fonte ? `Buscar em ${SOURCE_LABEL[fonte]}` : "Buscar livros"}</h1>
       {fonte && (
         <div className="flex items-center gap-2.5 px-4 pb-3 lg:px-10">
           <Link
