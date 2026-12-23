@@ -5,7 +5,7 @@ const MIN_GAP_MS = 20 * 60 * 60 * 1000;
 
 const MESSAGES = [
   "Um capítulo te espera. Que tal 10 minutinhos agora? 🦉",
-  "Sua sequência de leitura ainda não começou hoje — bora manter viva?",
+  "Sua sequência de leitura ainda não começou hoje. Bora manter viva?",
   "Psst, a Lumi separou um trecho gostoso pra você continuar de onde parou.",
   "Hoje ainda dá tempo de ler uma página que seja. Eu te ajudo a voltar. 📖",
 ];

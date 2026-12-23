@@ -353,12 +353,12 @@ function EpubBookLoader({ uid, localId }: { uid: string; localId: string }) {
           return;
         }
         setError(
-          "A cópia deste EPUB não chegou à sua nuvem — o envio depois da importação foi interrompido. Abra o livro no aparelho (ou navegador) onde você o importou: ele envia a cópia sozinho e o livro passa a abrir aqui. Ou importe o arquivo de novo.",
+          "A cópia deste EPUB não chegou à sua nuvem: o envio depois da importação foi interrompido. Abra o livro no aparelho (ou navegador) onde você o importou: ele envia a cópia sozinho e o livro passa a abrir aqui. Ou importe o arquivo de novo.",
         );
       } catch {
         if (!cancelled)
           setError(
-            "A conexão parou no meio do download. Verifique a internet e tente de novo — o que já foi lido continua salvo.",
+            "A conexão parou no meio do download. Verifique a internet e tente de novo. O que já foi lido continua salvo.",
           );
       }
     }
@@ -595,7 +595,7 @@ function GutenbergBookLoader({ uid, gutenbergId }: { uid: string; gutenbergId: n
         } catch {
           if (!cancelled) {
             setError(
-              "Não conseguimos baixar este livro agora. Confira sua internet e tente de novo — às vezes o acervo demora a responder.",
+              "Não conseguimos baixar este livro agora. Confira sua internet e tente de novo. Às vezes o acervo demora a responder.",
             );
           }
         }
@@ -2636,21 +2636,21 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     const end = Math.min(paragraph.length, highlight.endOffset ?? paragraph.length);
     const quote = paragraph.slice(start, end).trim();
     if (!quote) return;
-    const text = `"${quote}"\n— ${book.title}${book.author ? `, ${book.author}` : ""}\n\nLido no BookVerse 🦉`;
+    const text = `"${quote}"\n${book.title}${book.author ? `, ${book.author}` : ""}\n\nLido no BookVerse 🦉`;
     try {
       if (navigator.share) {
         await navigator.share({ text, title: book.title });
         return;
       }
       await navigator.clipboard.writeText(text);
-      toast.success("Trecho copiado — cole onde quiser compartilhar.");
+      toast.success("Trecho copiado. Cole onde quiser compartilhar.");
     } catch (err) {
       // AbortError just means the person closed the native share sheet —
       // not an actual failure, so it shouldn't show an error toast.
       if (err instanceof Error && err.name === "AbortError") return;
       try {
         await navigator.clipboard.writeText(text);
-        toast.success("Trecho copiado — cole onde quiser compartilhar.");
+        toast.success("Trecho copiado. Cole onde quiser compartilhar.");
       } catch {
         toast.error("Não foi possível compartilhar esse trecho agora.");
       }
@@ -2958,7 +2958,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
 
       {/* Top bar (mockup 09) */}
       <header
-        className={`absolute inset-x-0 top-0 z-30 transition-[opacity,transform,translate] duration-[420ms] ease-[cubic-bezier(.16,1,.3,1)] lg:pointer-events-auto lg:translate-y-0 lg:opacity-100 ${
+        className={`absolute inset-x-0 top-0 z-30 transition-[opacity,transform,translate] duration-[420ms] ease-out lg:pointer-events-auto lg:translate-y-0 lg:opacity-100 ${
           controlsVisible
             ? "translate-y-0 opacity-100"
             : "pointer-events-none -translate-y-full opacity-0"
@@ -3000,7 +3000,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               Cap. {romanize(chapterIndex + 1)} · {chapter.title}
             </p>
             <p className="hidden truncate text-sm lg:block" style={{ color: theme.muted }}>
-              <b style={{ color: theme.fg }}>{book.title}</b> · Cap. {romanize(chapterIndex + 1)} —{" "}
+              <b style={{ color: theme.fg }}>{book.title}</b> · Cap. {romanize(chapterIndex + 1)} ·{" "}
               {chapter.title}
             </p>
           </div>
@@ -3548,7 +3548,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                         icon: Share2,
                         label: "Citar",
                         on: () => {
-                          const quote = `“${selectedPassage!.text.trim()}” — ${book.author}, ${book.title}`;
+                          const quote = `“${selectedPassage!.text.trim()}” (${book.author}, ${book.title})`;
                           const done = () => close();
                           if (navigator.share)
                             void navigator
@@ -3873,7 +3873,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         onPointerDownCapture={() => setControlsPoke((n) => n + 1)}
         className={`absolute inset-x-3 bottom-[max(1.6rem,calc(env(safe-area-inset-bottom)+0.6rem))] z-30 mx-auto max-w-[560px] origin-bottom rounded-[30px] lg:hidden px-[18px] pb-3.5 pt-[18px] transition-[opacity,transform,translate,scale] ${
           controlsVisible
-            ? "translate-y-0 scale-100 opacity-100 duration-[520ms] ease-[cubic-bezier(.16,1,.3,1)]"
+            ? "translate-y-0 scale-100 opacity-100 duration-[520ms] ease-out"
             : "pointer-events-none translate-y-[calc(100%+2rem)] scale-[.94] opacity-0 duration-[320ms] ease-[cubic-bezier(.5,0,.75,0)]"
         }`}
         style={{
@@ -4044,7 +4044,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               onClick={btn.on}
               className={`press flex w-[62px] flex-col items-center gap-1.5 transition-[opacity,translate] ${
                 controlsVisible
-                  ? "translate-y-0 opacity-100 duration-[520ms] ease-[cubic-bezier(.16,1,.3,1)]"
+                  ? "translate-y-0 opacity-100 duration-[520ms] ease-out"
                   : "translate-y-4 opacity-0 duration-150"
               }`}
               style={{ transitionDelay: controlsVisible ? `${90 + i * 45}ms` : "0ms" }}

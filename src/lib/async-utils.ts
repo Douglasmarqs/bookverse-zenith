@@ -112,7 +112,7 @@ export function describeFirestoreError(err: unknown, fallback: string): string {
   const code = (err as { code?: string })?.code ?? "";
   const map: Record<string, string> = {
     "permission-denied":
-      "Sem permissão para salvar isso agora — o app ainda está sendo configurado. Tente novamente em instantes.",
+      "Sem permissão para salvar isso agora. O app ainda está sendo configurado. Tente novamente em instantes.",
     unauthenticated: "Sua sessão expirou. Atualize a página e faça login novamente.",
     unavailable: "Não foi possível conectar agora. Verifique sua conexão e tente novamente.",
     "resource-exhausted": "Muitas solicitações agora. Aguarde um instante e tente novamente.",

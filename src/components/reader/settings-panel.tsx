@@ -711,7 +711,7 @@ export function ReaderSettingsPanel({
                   className="mb-2.5 mt-5 text-[11px] font-semibold uppercase tracking-[0.12em]"
                   style={{ color: c.muted }}
                 >
-                  No rodapé — toque para alternar
+                  No rodapé. Toque para alternar
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {FOOTERS.map((f) => {

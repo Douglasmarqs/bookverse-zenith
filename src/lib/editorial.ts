@@ -40,7 +40,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Dom Casmurro",
     author: "Machado de Assis",
     lumiNote:
-      "Machado te entrega um narrador que quer ganhar a discussão antes de você notar que existe uma. Leia desconfiando de cada adjetivo — é aí que o livro acontece.",
+      "Machado te entrega um narrador que quer ganhar a discussão antes de você notar que existe uma. Leia desconfiando de cada adjetivo: é aí que o livro acontece.",
     mood: "Ciúme e memória",
     minutes: 380,
     tags: ["Clássico brasileiro", "Narrador duvidoso"],
@@ -51,7 +51,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Frankenstein",
     author: "Mary Shelley",
     lumiNote:
-      "Escrito por uma autora de 18 anos numa aposta entre amigos. O monstro fala melhor que o criador — e é essa inversão que ainda incomoda dois séculos depois.",
+      "Escrito por uma autora de 18 anos numa aposta entre amigos. O monstro fala melhor que o criador, e é essa inversão que ainda incomoda dois séculos depois.",
     mood: "Gótico e ético",
     minutes: 330,
     tags: ["Ficção científica", "Origem do gênero"],
@@ -84,7 +84,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Orgulho e Preconceito",
     author: "Jane Austen",
     lumiNote:
-      "Austen escreve diálogo como esgrima. Marque as falas da Elizabeth — dá um manual involuntário de como discordar com elegância.",
+      "Austen escreve diálogo como esgrima. Marque as falas da Elizabeth: dá um manual involuntário de como discordar com elegância.",
     mood: "Romance afiado",
     minutes: 400,
     tags: ["Diálogo", "Clássico"],
@@ -95,7 +95,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Drácula",
     author: "Bram Stoker",
     lumiNote:
-      "Todo o romance é feito de cartas, diários e recortes de jornal — um dos primeiros “found footage” da literatura. Leia à noite, com o tema sépia.",
+      "Todo o romance é feito de cartas, diários e recortes de jornal, um dos primeiros “found footage” da literatura. Leia à noite, com o tema sépia.",
     mood: "Terror epistolar",
     minutes: 420,
     tags: ["Terror", "Formato experimental"],
@@ -117,7 +117,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Moby Dick",
     author: "Herman Melville",
     lumiNote:
-      "Não tente ler em maratona. Um capítulo por dia por três meses — é literalmente o ritmo de uma viagem de baleeiro, e o livro recompensa a paciência.",
+      "Não tente ler em maratona. Um capítulo por dia por três meses: é literalmente o ritmo de uma viagem de baleeiro, e o livro recompensa a paciência.",
     mood: "Obsessão oceânica",
     minutes: 900,
     tags: ["Projeto longo", "Desafio"],
@@ -128,7 +128,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Memórias Póstumas de Brás Cubas",
     author: "Machado de Assis",
     lumiNote:
-      "Um defunto-autor que dedica o livro ao verme que primeiro roeu seu cadáver. Capítulos curtíssimos, ironia em cada linha — é o Machado mais moderno.",
+      "Um defunto-autor que dedica o livro ao verme que primeiro roeu seu cadáver. Capítulos curtíssimos, ironia em cada linha. É o Machado mais moderno.",
     mood: "Ironia do além",
     minutes: 300,
     tags: ["Clássico brasileiro", "Capítulos curtos"],
@@ -150,7 +150,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Papéis Avulsos",
     author: "Machado de Assis",
     lumiNote:
-      "Abre com “O Alienista”: um médico que interna a cidade inteira em nome da ciência. Os outros contos são igualmente afiados — ótimo para pausas.",
+      "Abre com “O Alienista”: um médico que interna a cidade inteira em nome da ciência. Os outros contos são igualmente afiados, ótimo para pausas.",
     mood: "Contos certeiros",
     minutes: 210,
     tags: ["Contos", "Inclui O Alienista"],
@@ -183,7 +183,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Iracema",
     author: "José de Alencar",
     lumiNote:
-      "Prosa que quer ser poema: “Iracema, a virgem dos lábios de mel”. Leia devagar, quase em voz alta — o ritmo é a graça do livro.",
+      "Prosa que quer ser poema: “Iracema, a virgem dos lábios de mel”. Leia devagar, quase em voz alta: o ritmo é a graça do livro.",
     mood: "Lenda e lirismo",
     minutes: 140,
     tags: ["Clássico brasileiro", "Prosa poética"],
@@ -250,7 +250,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Esaú e Jacó",
     author: "Machado de Assis",
     lumiNote:
-      "Gêmeos que discordam desde o útero — um monarquista, outro republicano — e apaixonados pela mesma moça. O Brasil virando República visto da sala de jantar.",
+      "Gêmeos que discordam desde o útero, um monarquista e outro republicano, e apaixonados pela mesma moça. O Brasil virando República visto da sala de jantar.",
     mood: "Rivalidade e política",
     minutes: 320,
     tags: ["Clássico brasileiro", "República"],
@@ -261,7 +261,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Memorial de Aires",
     author: "Machado de Assis",
     lumiNote:
-      "O último romance de Machado, em forma de diário de um diplomata aposentado. Calmo, terno e cheio de ironia miúda — ótimo para ler devagar, uma entrada por noite.",
+      "O último romance de Machado, em forma de diário de um diplomata aposentado. Calmo, terno e cheio de ironia miúda, ótimo para ler devagar, uma entrada por noite.",
     mood: "Diário sereno",
     minutes: 230,
     tags: ["Diário", "Último romance"],
@@ -305,7 +305,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Poesias Completas",
     author: "Machado de Assis",
     lumiNote:
-      "Pouca gente sabe que Machado começou como poeta. Leia aos poucos, abrindo em qualquer página — dá para ver o romancista afiando a ironia em versos.",
+      "Pouca gente sabe que Machado começou como poeta. Leia aos poucos, abrindo em qualquer página: dá para ver o romancista afiando a ironia em versos.",
     mood: "Versos de um prosador",
     minutes: 200,
     tags: ["Poesia", "Abra em qualquer página"],
@@ -316,7 +316,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "O Guarani (vol. 1)",
     author: "José de Alencar",
     lumiNote:
-      "Peri, Ceci e um casarão à beira do Paquequer: aventura indianista com cenas de cinema. Este é o primeiro de dois volumes — a busca encontra o segundo.",
+      "Peri, Ceci e um casarão à beira do Paquequer: aventura indianista com cenas de cinema. Este é o primeiro de dois volumes; a busca encontra o segundo.",
     mood: "Aventura romântica",
     minutes: 260,
     tags: ["Indianismo", "Vol. 1 de 2"],
@@ -327,7 +327,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "A Pata da Gazela",
     author: "José de Alencar",
     lumiNote:
-      "Um rapaz se apaixona por um pé — literalmente — antes de conhecer a dona. Alencar em modo leve e divertido, quase uma comédia romântica do século XIX.",
+      "Um rapaz se apaixona por um pé, literalmente, antes de conhecer a dona. Alencar em modo leve e divertido, quase uma comédia romântica do século XIX.",
     mood: "Comédia de costumes",
     minutes: 160,
     tags: ["Romance urbano", "Leve"],
@@ -338,7 +338,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "O Cortiço",
     author: "Aluísio Azevedo",
     lumiNote:
-      "O cortiço é o verdadeiro protagonista: respira, briga, cresce. Naturalismo puro, barulhento e cheio de cheiro — o Rio de Janeiro que os salões fingiam não ver.",
+      "O cortiço é o verdadeiro protagonista: respira, briga, cresce. Naturalismo puro, barulhento e cheio de cheiro: o Rio de Janeiro que os salões fingiam não ver.",
     mood: "Coletivo e cru",
     minutes: 360,
     tags: ["Naturalismo", "Rio de Janeiro"],
@@ -349,7 +349,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Triste Fim de Policarpo Quaresma",
     author: "Lima Barreto",
     lumiNote:
-      "Um major tão patriota que pede ao governo para oficializar o tupi. Engraçado no começo, doloroso no fim — Lima Barreto acerta o Brasil em cheio.",
+      "Um major tão patriota que pede ao governo para oficializar o tupi. Engraçado no começo, doloroso no fim. Lima Barreto acerta o Brasil em cheio.",
     mood: "Sátira amarga",
     minutes: 300,
     tags: ["Pré-modernismo", "Sátira"],
@@ -426,7 +426,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "A Relíquia",
     author: "Eça de Queirós",
     lumiNote:
-      "Teodorico finge devoção para herdar a tia beata e vai a Jerusalém buscar uma relíquia. Eça no auge do deboche — e com uma viagem no tempo no meio.",
+      "Teodorico finge devoção para herdar a tia beata e vai a Jerusalém buscar uma relíquia. Eça no auge do deboche, e com uma viagem no tempo no meio.",
     mood: "Sátira e devoção fingida",
     minutes: 360,
     tags: ["Sátira", "Portugal"],
@@ -492,7 +492,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Viagens na Minha Terra",
     author: "Almeida Garrett",
     lumiNote:
-      "Uma viagem de Lisboa a Santarém que se perde em digressões deliciosas — e no meio aparece a história de Joaninha, a menina dos rouxinóis. Bom de ler sem pressa.",
+      "Uma viagem de Lisboa a Santarém que se perde em digressões deliciosas, e no meio aparece a história de Joaninha, a menina dos rouxinóis. Bom de ler sem pressa.",
     mood: "Viagem e digressão",
     minutes: 320,
     tags: ["Romantismo", "Portugal"],
@@ -525,7 +525,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Lendas e Narrativas (tomo I)",
     author: "Alexandre Herculano",
     lumiNote:
-      "Histórias da Idade Média portuguesa, como “A Abóbada” e “O Castelo de Faria”. Cada narrativa se lê sozinha — boas para uma noite de inverno.",
+      "Histórias da Idade Média portuguesa, como “A Abóbada” e “O Castelo de Faria”. Cada narrativa se lê sozinha, boas para uma noite de inverno.",
     mood: "Lendas antigas",
     minutes: 250,
     tags: ["Contos", "Idade Média"],
@@ -558,7 +558,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Sonetos Completos",
     author: "Antero de Quental",
     lumiNote:
-      "Sonetos que discutem com Deus, com a morte e com o próprio poeta. Filosofia em catorze versos — leia um por dia.",
+      "Sonetos que discutem com Deus, com a morte e com o próprio poeta. Filosofia em catorze versos: leia um por dia.",
     mood: "Inquietação",
     minutes: 95,
     tags: ["Poesia", "Um por dia"],
@@ -580,7 +580,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "O Retrato de Dorian Gray",
     author: "Oscar Wilde",
     lumiNote:
-      "Cada frase de Lord Henry é um aforismo pronto para citar — e uma armadilha. Repare em quem envelhece de verdade nesta história.",
+      "Cada frase de Lord Henry é um aforismo pronto para citar, e uma armadilha. Repare em quem envelhece de verdade nesta história.",
     mood: "Beleza e culpa",
     minutes: 300,
     tags: ["Clássico", "Aforismos"],
@@ -613,7 +613,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "A Guerra dos Mundos",
     author: "H. G. Wells",
     lumiNote:
-      "A invasão marciana narrada como reportagem. Repare como o livro desconfia do orgulho humano — e no final, quem salva a Terra.",
+      "A invasão marciana narrada como reportagem. Repare como o livro desconfia do orgulho humano e, no final,, quem salva a Terra.",
     mood: "Invasão e pânico",
     minutes: 250,
     tags: ["Ficção científica", "Clássico"],
@@ -624,7 +624,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "A Ilha do Tesouro",
     author: "Robert Louis Stevenson",
     lumiNote:
-      "Mapas, papagaio e Long John Silver — o pirata mais ambíguo da literatura. Aventura pura, do jeito que inventou o gênero.",
+      "Mapas, papagaio e Long John Silver, o pirata mais ambíguo da literatura. Aventura pura, do jeito que inventou o gênero.",
     mood: "Piratas e mapas",
     minutes: 280,
     tags: ["Aventura", "Clássico"],
@@ -635,7 +635,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Vinte Mil Léguas Submarinas",
     author: "Jules Verne",
     lumiNote:
-      "O capitão Nemo é o anfitrião mais misterioso do fundo do mar. Pule as listas de peixes sem culpa se quiser — a viagem continua incrível.",
+      "O capitão Nemo é o anfitrião mais misterioso do fundo do mar. Pule as listas de peixes sem culpa se quiser: a viagem continua incrível.",
     mood: "Mistério submarino",
     minutes: 480,
     tags: ["Aventura", "Ficção científica"],
@@ -679,7 +679,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "O Morro dos Ventos Uivantes",
     author: "Emily Brontë",
     lumiNote:
-      "Nada de romance açucarado: é obsessão, vingança e charneca. Anote a árvore genealógica — os nomes se repetem de propósito.",
+      "Nada de romance açucarado: é obsessão, vingança e charneca. Anote a árvore genealógica: os nomes se repetem de propósito.",
     mood: "Paixão selvagem",
     minutes: 480,
     tags: ["Romance", "Gótico"],
@@ -690,7 +690,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "O Grande Gatsby",
     author: "F. Scott Fitzgerald",
     lumiNote:
-      "Curto, brilhante e triste. Preste atenção à luz verde no fim do cais — é o livro inteiro em uma imagem.",
+      "Curto, brilhante e triste. Preste atenção à luz verde no fim do cais: é o livro inteiro em uma imagem.",
     mood: "Sonho e ilusão",
     minutes: 180,
     tags: ["Clássico", "Curto"],
@@ -701,7 +701,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "O Papel de Parede Amarelo",
     author: "Charlotte Perkins Gilman",
     lumiNote:
-      "Um conto que começa como diário e termina como pesadelo. Leia de uma vez só — dura menos que um episódio de série.",
+      "Um conto que começa como diário e termina como pesadelo. Leia de uma vez só: dura menos que um episódio de série.",
     mood: "Inquietação crescente",
     minutes: 40,
     tags: ["Conto", "Comece hoje"],
@@ -712,7 +712,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "O Coração das Trevas",
     author: "Joseph Conrad",
     lumiNote:
-      "Uma viagem rio acima que vai ficando mais escura a cada página. Denso, mas curto — e inspirou Apocalypse Now.",
+      "Uma viagem rio acima que vai ficando mais escura a cada página. Denso, mas curto, e inspirou Apocalypse Now.",
     mood: "Viagem sombria",
     minutes: 150,
     tags: ["Curto", "Clássico"],
@@ -734,7 +734,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "O Mágico de Oz",
     author: "L. Frank Baum",
     lumiNote:
-      "Os sapatos são de prata, não de rubi — e há muito mais aventuras que no filme. Ótimo para ler em voz alta.",
+      "Os sapatos são de prata, não de rubi, e há muito mais aventuras que no filme. Ótimo para ler em voz alta.",
     mood: "Estrada de tijolos",
     minutes: 160,
     tags: ["Fantasia", "Leve"],
@@ -767,7 +767,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "A Arte da Guerra",
     author: "Sun Tzu",
     lumiNote:
-      "Treze capítulos curtíssimos sobre estratégia — e quase todos servem para a vida fora da guerra.",
+      "Treze capítulos curtíssimos sobre estratégia, e quase todos servem para a vida fora da guerra.",
     mood: "Estratégia antiga",
     minutes: 80,
     tags: ["Filosofia", "Curto"],
@@ -789,7 +789,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Dom Quixote",
     author: "Miguel de Cervantes",
     lumiNote:
-      "O primeiro romance moderno e ainda um dos mais engraçados. Leia em episódios — cada aventura funciona quase sozinha.",
+      "O primeiro romance moderno e ainda um dos mais engraçados. Leia em episódios: cada aventura funciona quase sozinha.",
     mood: "Loucura e humor",
     minutes: 1300,
     tags: ["Projeto longo", "Humor"],
@@ -811,7 +811,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "A Divina Comédia",
     author: "Dante Alighieri",
     lumiNote:
-      "Comece pelo Inferno e use as notas sem culpa. Cada canto é curto — um por noite é um ótimo ritmo.",
+      "Comece pelo Inferno e use as notas sem culpa. Cada canto é curto: um por noite é um ótimo ritmo.",
     mood: "Viagem pelo além",
     minutes: 700,
     tags: ["Poesia", "Projeto longo"],
@@ -866,7 +866,7 @@ const PICKS: Omit<LumiPick, "lang">[] = [
     title: "Folhas de Relva",
     author: "Walt Whitman",
     lumiNote:
-      "Poesia que respira fundo. Abra em “Song of Myself” e leia em voz alta — os versos longos foram feitos para isso.",
+      "Poesia que respira fundo. Abra em “Song of Myself” e leia em voz alta: os versos longos foram feitos para isso.",
     mood: "Celebração do mundo",
     minutes: 400,
     tags: ["Poesia", "Leitura em pausas"],
@@ -991,11 +991,11 @@ export const CURIOSITIES: Curiosity[] = [
     source: "Formato aberto",
   },
   {
-    text: "“Memórias Póstumas de Brás Cubas” saiu primeiro em fascículos de revista — daí os capítulos curtíssimos, feitos para uma leitura por dia.",
+    text: "“Memórias Póstumas de Brás Cubas” saiu primeiro em fascículos de revista, daí os capítulos curtíssimos, feitos para uma leitura por dia.",
     source: "1881",
   },
   {
-    text: "Ler 20 minutos por dia soma cerca de 1,8 milhão de palavras por ano — o equivalente a uns 20 romances.",
+    text: "Ler 20 minutos por dia soma cerca de 1,8 milhão de palavras por ano, o equivalente a uns 20 romances.",
     source: "Hábito",
   },
   {
@@ -1024,7 +1024,7 @@ export const RITUALS: Ritual[] = [
   },
   {
     title: "Duas páginas obrigatórias",
-    body: "Nos dias ruins, leia duas páginas e pare. A sequência sobrevive — e ela é o que constrói o hábito, não o volume.",
+    body: "Nos dias ruins, leia duas páginas e pare. A sequência sobrevive, e ela é o que constrói o hábito, não o volume.",
   },
   {
     title: "Uma nota por capítulo",
@@ -1062,7 +1062,7 @@ export const READING_TRACKS: ReadingTrack[] = [
   {
     id: "track-brasil",
     title: "Volta ao Brasil literário",
-    description: "Machado, Alencar e Lima Barreto — o realismo brasileiro em domínio público.",
+    description: "Machado, Alencar e Lima Barreto: o realismo brasileiro em domínio público.",
     goal: 3,
     xp: 180,
     query: "Machado de Assis",
@@ -1102,7 +1102,7 @@ export const READING_TRACKS: ReadingTrack[] = [
   {
     id: "track-poesia",
     title: "Um mês de poesia",
-    description: "Álvares de Azevedo, Gonçalves Dias, Cruz e Sousa — um livro de versos.",
+    description: "Álvares de Azevedo, Gonçalves Dias, Cruz e Sousa: um livro de versos.",
     goal: 1,
     xp: 80,
     query: "poesia",
@@ -1126,7 +1126,7 @@ export const READING_TRACKS: ReadingTrack[] = [
   {
     id: "track-russos",
     title: "Inverno russo",
-    description: "Tolstói, Dostoiévski ou Tchékhov — um clássico russo inteiro.",
+    description: "Tolstói, Dostoiévski ou Tchékhov: um clássico russo inteiro.",
     goal: 1,
     xp: 160,
     query: "Dostoevsky",

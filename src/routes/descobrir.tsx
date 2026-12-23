@@ -850,7 +850,7 @@ function ResultRow({
     try {
       const id = await downloadBook(b);
       flyToLibrary(row);
-      toast.success(`"${b.title}" baixado — disponível offline.`, {
+      toast.success(`"${b.title}" baixado, disponível offline.`, {
         action: {
           label: "Ler",
           onClick: () => void navigate({ to: "/reader/$bookId", params: { bookId: id } }),

@@ -77,7 +77,7 @@ const MOOD: Record<DiaryReactionId, { emoji: string; label: string; color: strin
 
 const PROMPTS = [
   "Que frase você levaria no bolso?",
-  "Qual personagem você abraçaria — ou sacudiria?",
+  "Qual personagem você abraçaria ou sacudiria?",
   "O que esse capítulo mudou no que você pensava?",
   "Se esse trecho tivesse uma trilha sonora, qual seria?",
   "Onde você estava quando leu isso?",
@@ -740,7 +740,7 @@ function EntryCard({
   async function share() {
     const text = `${m.emoji} ${m.label} lendo “${entry.bookTitle}”, de ${entry.bookAuthor}.${
       entry.quote ? `\n\n“${entry.quote}”` : ""
-    }${entry.note ? `\n\n${entry.note}` : ""}\n\n— meu diário no BookVerse`;
+    }${entry.note ? `\n\n${entry.note}` : ""}\n\nDo meu diário no BookVerse`;
     try {
       if (navigator.share) await navigator.share({ text });
       else {

@@ -22,7 +22,7 @@ export const Route = createFileRoute("/sobre")({
           ranking para quem gosta de transformar leitura em hábito com metas.
         </p>
         <p>
-          O projeto está em desenvolvimento contínuo — novas funcionalidades chegam com frequência
+          O projeto está em desenvolvimento contínuo: novas funcionalidades chegam com frequência
           conforme a biblioteca de títulos e a experiência de leitura evoluem.
         </p>
       </div>

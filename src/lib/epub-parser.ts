@@ -514,7 +514,7 @@ export async function parseEpubFile(file: File): Promise<Book> {
   try {
     zip = await JSZip.loadAsync(file);
   } catch {
-    throw new EpubParseError("Não foi possível abrir este arquivo — ele parece estar corrompido.");
+    throw new EpubParseError("Não foi possível abrir este arquivo. Ele parece estar corrompido.");
   }
 
   // 1. Find the OPF package file via META-INF/container.xml

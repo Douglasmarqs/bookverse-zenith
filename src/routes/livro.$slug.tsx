@@ -661,7 +661,7 @@ function BookPage() {
                       try {
                         await downloadBook(b);
                         flyToLibrary(document.querySelector(".book3d"));
-                        toast.success("Baixado — disponível offline.");
+                        toast.success("Baixado, disponível offline.");
                       } catch (err) {
                         toast.error(
                           err instanceof Error ? err.message : "Não foi possível baixar agora.",

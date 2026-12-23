@@ -254,7 +254,7 @@ function AdicionarPage() {
                             No celular, toque em{" "}
                             <b className="text-foreground">Escolher arquivos</b> e abra o Drive, o
                             Dropbox ou o OneDrive na lista de locais. No computador, use a pasta
-                            sincronizada — ou cole o link de compartilhamento acima.
+                            sincronizada ou cole o link de compartilhamento acima.
                           </p>
                           <button
                             type="button"
@@ -287,7 +287,7 @@ function AdicionarPage() {
                           <p>
                             Pronto para usar: em qualquer app, toque em{" "}
                             <b className="text-foreground">Compartilhar</b> num EPUB ou PDF e
-                            escolha o <b className="text-foreground">BookVerse</b> — o livro chega
+                            escolha o <b className="text-foreground">BookVerse</b> e o livro chega
                             aqui sozinho.
                           </p>
                         ) : (

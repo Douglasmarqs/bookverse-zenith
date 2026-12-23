@@ -429,7 +429,7 @@ function ReviewCard({
             aria-label="Mostrar resenha com spoiler"
           >
             <span className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-background/95 px-4 py-1.5 text-xs font-medium text-gold">
-              <Eye className="h-3.5 w-3.5" /> Contém spoiler — mostrar
+              <Eye className="h-3.5 w-3.5" /> Contém spoiler. Mostrar
             </span>
           </button>
         )}

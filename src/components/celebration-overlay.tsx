@@ -23,7 +23,7 @@ export function CelebrationOverlay() {
 
   async function share() {
     if (!c) return;
-    const text = c.share ?? `${c.title} — no BookVerse.`;
+    const text = c.share ?? `${c.title}, no BookVerse.`;
     const url = window.location.origin;
     try {
       if (navigator.share) await navigator.share({ title: "BookVerse", text, url });

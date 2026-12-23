@@ -783,8 +783,7 @@ function WhereCard({ where, chrome, accent }: { where: Where; chrome: Chrome; ac
               strokeDasharray={C}
               strokeDashoffset={C * (1 - value)}
               style={{
-                transition:
-                  scrub === null ? "stroke-dashoffset 600ms cubic-bezier(.16,1,.3,1)" : "none",
+                transition: scrub === null ? "stroke-dashoffset 600ms var(--ease-out)" : "none",
               }}
             />
           </svg>

@@ -104,7 +104,7 @@ export function getFirebase(): {
 } | null {
   if (!isBrowser()) return null;
   if (!firebaseConfig.apiKey) {
-    console.warn("[firebase] apiKey missing — set GOOGLE_API_KEY secret.");
+    console.warn("[firebase] apiKey missing; set GOOGLE_API_KEY secret.");
     return null;
   }
   if (!_app) {

@@ -90,7 +90,7 @@ const CAT: Record<AchievementCategory, { icon: typeof Flame; bg: string; fg: str
 
 function ambition(n: number): { label: string; line: string } {
   if (n <= 4) return { label: "Sem pressa", line: "Um livro por estação. Leitura sem culpa." };
-  if (n <= 8) return { label: "Leve", line: "Cabe em qualquer rotina — até nas corridas." };
+  if (n <= 8) return { label: "Leve", line: "Cabe em qualquer rotina, até nas corridas." };
   if (n <= 15) return { label: "Constante", line: "Um por mês: o ritmo dos leitores de verdade." };
   if (n <= 30) return { label: "Ambiciosa", line: "Dois por mês. Você vai virar referência." };
   if (n <= 55) return { label: "Um por semana", line: "Nível clube do livro. Respeito." };
@@ -192,7 +192,7 @@ function MetasPage({ uid }: { uid: string }) {
         ? { tone: LIME, text: `${progress.delta} à frente do ritmo` }
         : progress.delta === 0
           ? { tone: "#ffffff", text: "Exatamente no ritmo" }
-          : { tone: "#ffb37a", text: `${-progress.delta} atrás — dá pra virar` };
+          : { tone: "#ffb37a", text: `${-progress.delta} atrás, dá pra virar` };
 
   async function handleSave() {
     setSaving(true);
@@ -439,7 +439,7 @@ function MetasPage({ uid }: { uid: string }) {
               <span className="font-semibold text-foreground">
                 {progress.projected} {progress.projected === 1 ? "livro" : "livros"}
               </span>
-              {progress.projected >= target ? " — acima da meta." : "."}
+              {progress.projected >= target ? ", acima da meta." : "."}
             </p>
             <PaceChart byMonth={progress.byMonth} target={target} />
           </motion.section>
@@ -497,7 +497,7 @@ function MetasPage({ uid }: { uid: string }) {
         </div>
         {progress.completed === 0 && (
           <p className="mx-[22px] mt-1 text-[13px] text-muted-foreground">
-            Cada livro que você terminar ocupa uma vaga. Marque como “Concluído” na Biblioteca — ou
+            Cada livro que você terminar ocupa uma vaga. Marque como “Concluído” na Biblioteca ou
             termine pelo leitor.
           </p>
         )}
@@ -522,7 +522,7 @@ function MetasPage({ uid }: { uid: string }) {
                 {todayPct >= 1
                   ? "Meta diária cumprida. ✨"
                   : today > 0
-                    ? `Faltam ${Math.ceil(daily - today)} min — um capítulo curto resolve.`
+                    ? `Faltam ${Math.ceil(daily - today)} min: um capítulo curto resolve.`
                     : "Abra um livro: até 2 páginas mantêm a sequência."}
               </p>
             </div>
@@ -608,7 +608,7 @@ function MetasPage({ uid }: { uid: string }) {
               ? "Leia hoje para acender a chama."
               : streak >= record
                 ? `Recorde pessoal! Cada dia agora é história.`
-                : `Recorde: ${record} dias — faltam ${record - streak + 1} para superar.`}
+                : `Recorde: ${record} dias. Faltam ${record - streak + 1} para superar.`}
           </p>
           {ritual.todayMinutes === 0 && streak > 0 && (
             <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-[12.5px] font-semibold text-gold">
@@ -669,9 +669,9 @@ function MetasPage({ uid }: { uid: string }) {
         <Lumi pose="idle" size={52} shadow={false} />
         <p className="text-[13.5px] leading-snug text-muted-foreground">
           {progress.remaining === 0
-            ? "Meta batida. Quer subir a régua? Aumente a meta — eu guardo as vagas novas na estante."
+            ? "Meta batida. Quer subir a régua? Aumente a meta e eu guardo as vagas novas na estante."
             : progress.delta < 0
-              ? `Um conto ou uma novela curta conta como livro. Experimente “O Alienista” — dá pra terminar em uma tarde.`
+              ? `Um conto ou uma novela curta conta como livro. Experimente “O Alienista”: dá pra terminar em uma tarde.`
               : `Você está indo muito bem. Mantenha ${daily} minutos por dia e a meta vem sozinha.`}
         </p>
       </div>
@@ -733,7 +733,7 @@ function YearRing({
                   strokeLinecap="round"
                   strokeDasharray={`${drawn ? seg * fill : 0.01} ${c}`}
                   style={{
-                    transition: "stroke-dasharray 900ms cubic-bezier(.16,1,.3,1)",
+                    transition: "stroke-dasharray 900ms var(--ease-out)",
                     transitionDelay: `${150 + i * 60}ms`,
                   }}
                 />

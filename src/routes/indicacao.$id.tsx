@@ -311,7 +311,7 @@ function SharePage({ user, id }: { user: User; id: string }) {
           ))}
         </div>
         {others.length === 0
-          ? "Só você por enquanto — convide alguém pelo link."
+          ? "Só você por enquanto. Convide alguém pelo link."
           : `${share.participants.length} na conversa`}
       </div>
 

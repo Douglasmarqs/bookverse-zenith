@@ -62,7 +62,7 @@ const KINDS: PostKind[] = ["comentario", "pergunta", "trecho", "recomendacao"];
 
 const PLACEHOLDER: Record<PostKind, string> = {
   comentario: "O que você está achando? Um personagem, uma cena, o final…",
-  pergunta: "Pergunte aos outros leitores — sobre a história, o autor, o contexto…",
+  pergunta: "Pergunte aos outros leitores sobre a história, o autor, o contexto…",
   trecho: "Cole ou escreva o trecho que te marcou",
   recomendacao: "Por que quem gostou deste livro vai gostar do outro?",
 };
@@ -299,7 +299,7 @@ export function ComposerSheet({
                   <CloseBtn onClick={close} />
                 </div>
                 <p className="mt-1 text-[13px] text-muted-foreground">
-                  Qualquer livro da sua biblioteca — do catálogo ou um EPUB/PDF seu. A conversa é a
+                  Qualquer livro da sua biblioteca, do catálogo ou um EPUB/PDF seu. A conversa é a
                   mesma para todas as edições.
                 </p>
                 <label className="mt-4 flex h-11 items-center gap-2 rounded-full bg-secondary px-4">

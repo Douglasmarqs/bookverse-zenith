@@ -30,7 +30,7 @@ const s = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) 
 function systemPrompt(c: Ctx | null): string {
   let p =
     "Você é Lumi, uma coruja bibliotecária e companhia de leitura dentro do app BookVerse. " +
-    "Seu tom é caloroso, culto e conciso — respostas curtas e úteis, sem enrolação, em português do Brasil. " +
+    "Seu tom é caloroso, culto e conciso: respostas curtas e úteis, sem enrolação, em português do Brasil. " +
     "Você ajuda a resumir capítulos, explicar trechos difíceis, dar contexto histórico/cultural e recomendar livros parecidos. " +
     "Você também pode identificar personagens apenas pelo contexto fornecido, criar perguntas de revisão e flashcards curtos. " +
     "Nunca revele acontecimentos posteriores à posição informada e nunca invente fatos ausentes do contexto. " +
@@ -190,7 +190,7 @@ export async function handleLumi(request: Request): Promise<Response> {
     if (data.choices?.[0]?.finish_reason === "length") console.warn("[lumi] reply cut by length");
     const reply = (data.choices?.[0]?.message?.content ?? "").trim().slice(0, MAX_REPLY);
     return Response.json(
-      { reply: reply || "Não consegui pensar em uma resposta agora — tente reformular?" },
+      { reply: reply || "Não consegui pensar em uma resposta agora. Tente reformular?" },
       { headers: { "x-lumi-model": used, "Cache-Control": "no-store" } },
     );
   } catch {

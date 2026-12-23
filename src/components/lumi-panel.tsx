@@ -57,8 +57,8 @@ function greeting(context: LumiContext | null): LumiMessage {
   return {
     role: "assistant",
     text: context?.bookTitle
-      ? `Olá! Estou acompanhando "${context.bookTitle}" com você. Posso resumir, explicar trechos ou dar contexto — o que você gostaria de saber?`
-      : "Olá, eu sou a Lumi 🦉 — sua companhia de leitura. Posso resumir capítulos, explicar trechos difíceis ou recomendar livros parecidos. Como posso ajudar?",
+      ? `Olá! Estou acompanhando "${context.bookTitle}" com você. Posso resumir, explicar trechos ou dar contexto. O que você gostaria de saber?`
+      : "Olá, eu sou a Lumi 🦉, sua companhia de leitura. Posso resumir capítulos, explicar trechos difíceis ou recomendar livros parecidos. Como posso ajudar?",
   };
 }
 

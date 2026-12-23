@@ -392,7 +392,7 @@ function AjustesPage({ user }: { user: User }) {
         <Expand open={open === "senha"}>
           {provider === "google.com" ? (
             <p className="pb-4 pt-1 text-[13.5px] leading-relaxed text-muted-foreground">
-              Você entra com sua conta Google — a senha é gerenciada diretamente pelo Google.
+              Você entra com sua conta Google; a senha é gerenciada diretamente pelo Google.
             </p>
           ) : (
             <form onSubmit={handleChangePassword} className="grid gap-2.5 pb-4 pt-1">

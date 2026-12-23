@@ -185,7 +185,7 @@ function ConfigBanner() {
   if (isFirebaseConfigured()) return null;
   return (
     <div className="bg-destructive/15 px-4 py-2 text-center text-xs text-destructive">
-      Este deploy está sem a chave <code className="font-mono">GOOGLE_API_KEY</code> do Firebase —
+      Este deploy está sem a chave <code className="font-mono">GOOGLE_API_KEY</code> do Firebase:
       login, biblioteca e ranking ficam indisponíveis até isso ser configurado (veja DEPLOY.md).
     </div>
   );

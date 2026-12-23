@@ -559,7 +559,7 @@ export function ListenMode({
               const fallback = deviceVoices[0];
               setChoice(fallback ? { kind: "device", uri: fallback.voiceURI } : null);
               if (fallback)
-                toast.message("Vozes naturais indisponíveis — usando a voz do aparelho.");
+                toast.message("Vozes naturais indisponíveis. Usando a voz do aparelho.");
               else stop();
               return;
             }
@@ -1036,7 +1036,7 @@ export function ListenMode({
                     className="overflow-hidden text-center text-[12px] font-medium opacity-75"
                   >
                     <span className="mt-2 inline-block">
-                      Muita gente ouvindo agora — a voz do aparelho segue por instantes e a{" "}
+                      Muita gente ouvindo agora: a voz do aparelho segue por instantes e a{" "}
                       {voiceName} volta sozinha.
                     </span>
                   </motion.p>
@@ -1187,7 +1187,7 @@ export function ListenMode({
                       })}
                       <p className="mt-3 rounded-2xl bg-black/[.04] p-3 text-[12.5px] leading-relaxed opacity-80 dark:bg-white/[.06]">
                         {isApple
-                          ? "Dica: no iPhone, baixe vozes melhores em Ajustes › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil) — escolha uma “Premium” ou “Aprimorada”."
+                          ? "Dica: no iPhone, baixe vozes melhores em Ajustes › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil). Escolha uma “Premium” ou “Aprimorada”."
                           : "Dica: no Android, instale vozes melhores em Configurações › Acessibilidade › Saída de texto para fala › Google › Instalar dados de voz › Português (Brasil)."}
                       </p>
                     </>

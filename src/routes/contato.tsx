@@ -17,7 +17,7 @@ export const Route = createFileRoute("/contato")({
       <p className="text-[11px] uppercase tracking-[0.28em] text-gold">Contato</p>
       <h1 className="mt-2 font-display text-4xl font-medium md:text-5xl">Fale com a gente</h1>
       <p className="mt-6 max-w-lg text-muted-foreground leading-relaxed">
-        Dúvidas, sugestões ou problemas técnicos? Mande um e-mail — respondemos o quanto antes.
+        Dúvidas, sugestões ou problemas técnicos? Mande um e-mail e respondemos o quanto antes.
       </p>
       <a
         href="mailto:contato@bookverse.online"

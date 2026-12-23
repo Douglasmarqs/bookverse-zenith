@@ -196,7 +196,7 @@ function Onboarding() {
                 transition={{ delay: 0.25, type: "spring", stiffness: 300, damping: 24 }}
                 className="mt-3 max-w-[320px] rounded-[22px] bg-card px-5 py-4 text-[16.5px] leading-snug shadow-[0_16px_34px_-18px_rgba(0,0,0,.3),inset_0_0_0_1px_var(--border)]"
               >
-                Oi! Eu sou a <b>Lumi</b>. Vou te ajudar a ler mais — e melhor. 📖
+                Oi! Eu sou a <b>Lumi</b>. Vou te ajudar a ler mais e melhor. 📖
               </motion.div>
               <p className="mt-5 max-w-[300px] text-[15px] text-muted-foreground">
                 Duas perguntas rápidas e sua estante fica com a sua cara.

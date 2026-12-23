@@ -288,7 +288,7 @@ function DesafiosPage() {
                 key={a.id}
                 initial={reduce ? false : { opacity: 0, scale: 0.94 }}
                 animate={{ opacity: 1, scale: 1, transition: { delay: Math.min(i, 8) * 0.03 } }}
-                title={`${a.title} — ${a.description}`}
+                title={`${a.title}: ${a.description}`}
                 className={`flex flex-col items-center rounded-[24px] px-2 pb-3.5 pt-3.5 text-center ${
                   on ? "surface-card" : "bg-card/50 shadow-[inset_0_0_0_1px_var(--border)]"
                 }`}

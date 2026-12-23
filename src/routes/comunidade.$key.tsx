@@ -161,7 +161,7 @@ function WorkPage({ user }: { user: User }) {
           <h1 className="mt-1 font-display text-[22px] leading-tight">{title}</h1>
           {author && <p className="truncate text-[13.5px] text-muted-foreground">{author}</p>}
           <p className="mt-1.5 text-[12px] leading-snug text-faint">
-            Todas as edições e formatos — catálogo, EPUB e PDF — conversam aqui.
+            Todas as edições e formatos (catálogo, EPUB e PDF) conversam aqui.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
@@ -247,7 +247,7 @@ function WorkPage({ user }: { user: User }) {
             <LumiMascot size={72} />
             <p className="mt-3 font-display text-[20px]">Ninguém falou deste livro ainda</p>
             <p className="mt-1 max-w-xs text-[13.5px] text-muted-foreground">
-              Seja o primeiro: toque em Escrever, lá em cima, e conte o que está achando — uma
+              Seja o primeiro: toque em Escrever, lá em cima, e conte o que está achando: uma
               pergunta, um trecho, uma indicação…
             </p>
           </div>

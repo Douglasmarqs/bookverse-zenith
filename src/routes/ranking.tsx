@@ -148,10 +148,10 @@ function RankingPage() {
   const quip = useMemo(() => {
     if (!rows || rows.length === 0)
       return "Ninguém pontuou ainda. O primeiro capítulo vale o pódio inteiro.";
-    if (!signedIn) return "Entre com sua conta para aparecer no ranking — eu guardo o seu lugar.";
+    if (!signedIn) return "Entre com sua conta para aparecer no ranking. Eu guardo o seu lugar.";
     if (!me) return "Você ainda não entrou nesta lista. Um capítulo hoje já te coloca no mapa.";
     if (me.pos === 1)
-      return "Primeiro lugar. Todo mundo está lendo para te alcançar — não para agora.";
+      return "Primeiro lugar. Todo mundo está lendo para te alcançar. Não para agora.";
     if (me.pos <= 3) return `Pódio! ${rival?.displayName ?? "O próximo"} está logo ali.`;
     if (gap !== null && gap <= 30) return "Tá perto demais pra parar. Um capítulo e você sobe.";
     return "Constância vence velocidade. Leia um pouco todo dia e veja a lista mudar.";
@@ -202,7 +202,7 @@ function RankingPage() {
           <Timer className="h-4 w-4" />
           {countdown.kind === "week" ? "A semana fecha em" : "O mês fecha em"}{" "}
           <span className="num">{countdown.text}</span>
-          {countdown.urgent && " — última chance!"}
+          {countdown.urgent && ". Última chance!"}
         </p>
       )}
 

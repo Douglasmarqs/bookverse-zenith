@@ -176,7 +176,7 @@ function DownloadsPage() {
         <p className="mt-2 text-[12px] leading-snug text-faint">
           {pdfMode === "leitura"
             ? "Modo leitura reflui o texto: muda fonte e tamanho, vira página igual a um EPUB."
-            : "Página original mostra o PDF como foi feito — ideal para apostilas com tabelas e figuras."}
+            : "Página original mostra o PDF como foi feito, ideal para apostilas com tabelas e figuras."}
         </p>
       </section>
 

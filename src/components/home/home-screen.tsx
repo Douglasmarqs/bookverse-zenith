@@ -192,7 +192,7 @@ export function HomeScreen({ user }: { user: User | null }) {
   const dateLabel = rawDate.charAt(0).toUpperCase() + rawDate.slice(1);
   const subtitle = current
     ? ritualLeft > 0
-      ? `Faltam ${ritualLeft} min para sua meta de hoje — que tal seguir com “${current.entry.title}”?`
+      ? `Faltam ${ritualLeft} min para sua meta de hoje. Que tal seguir com “${current.entry.title}”?`
       : `Meta de hoje cumprida. Mais um capítulo de “${current.entry.title}”?`
     : ritualLeft > 0
       ? `${ritualLeft} minutos de leitura fecham o seu dia. Escolha um livro e comece.`
