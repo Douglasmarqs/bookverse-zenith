@@ -91,11 +91,17 @@ export function slugFor(title: string, author?: string): string {
  *
  * Always settles within ~10s: resolves on success, throws a friendly Error
  * on failure/timeout so the caller can show it to the user.
+ *
+ * `known`: what the caller's live library subscription already says about
+ * this book (the entry, or `null` when it isn't there). Passing it skips
+ * the network read, so the write (and Firestore's local snapshot) happens
+ * at once instead of after a round trip.
  */
 export async function addToLibrary(
   uid: string,
   book: BookMeta & { language?: string | null },
   status: LibraryStatus = "quero-ler",
+  known?: Partial<LibraryEntry> | null,
 ): Promise<void> {
   const fb = getFirebase();
   if (!fb) throw new Error("O login não está disponível neste ambiente agora.");
@@ -104,10 +110,14 @@ export async function addToLibrary(
 
   // Best-effort read: if it stalls or fails, we just fall through to
   // "create new" below instead of hanging the whole action on it.
-  const existing = await withFallback(getDoc(ref), READ_TIMEOUT_MS, null).catch(() => null);
+  const data: Partial<LibraryEntry> | null =
+    known !== undefined
+      ? known
+      : await withFallback(getDoc(ref), READ_TIMEOUT_MS, null)
+          .then((snap) => (snap?.exists() ? (snap.data() as Partial<LibraryEntry>) : null))
+          .catch(() => null);
 
-  if (existing && existing.exists()) {
-    const data = existing.data() as Partial<LibraryEntry>;
+  if (data) {
     await withDeadline(
       setDoc(
         ref,
@@ -217,6 +227,21 @@ export async function removeFromLibrary(uid: string, id: string): Promise<void> 
   );
 }
 
+/**
+ * Puts back an entry exactly as it was (status, lists, rating, dates).
+ * Only a fallback for "Desfazer" when the deferred delete already ran.
+ */
+export async function restoreLibraryEntry(uid: string, entry: LibraryEntry): Promise<void> {
+  const fb = getFirebase();
+  if (!fb) throw new Error("O login não está disponível neste ambiente agora.");
+  const { id, ...data } = entry;
+  await withDeadline(
+    setDoc(doc(fb.db, "users", uid, "library", id), data),
+    WRITE_TIMEOUT_MS,
+    "Não foi possível devolver este livro agora. Tente novamente.",
+  );
+}
+
 export async function updateLibraryCover(uid: string, id: string, cover: string): Promise<void> {
   const fb = getFirebase();
   if (!fb) return;
@@ -229,17 +254,24 @@ export async function updateLibraryCover(uid: string, id: string, cover: string)
   );
 }
 
+/** `known`: the entry as the caller's live subscription has it; skips the
+ * network read so the change is written (and shown) at once. */
 export async function setLibraryStatus(
   uid: string,
   id: string,
   status: LibraryStatus,
+  known?: Partial<LibraryEntry> | null,
 ): Promise<void> {
   const fb = getFirebase();
   if (!fb) throw new Error("O login não está disponível neste ambiente agora.");
   const ref = doc(fb.db, "users", uid, "library", id);
 
-  const existing = await withFallback(getDoc(ref), READ_TIMEOUT_MS, null).catch(() => null);
-  const existingData = existing?.exists() ? (existing.data() as Partial<LibraryEntry>) : null;
+  const existingData: Partial<LibraryEntry> | null =
+    known !== undefined
+      ? known
+      : await withFallback(getDoc(ref), READ_TIMEOUT_MS, null)
+          .then((snap) => (snap?.exists() ? (snap.data() as Partial<LibraryEntry>) : null))
+          .catch(() => null);
   const shouldAwardCompletion = status === "concluido" && !existingData?.completionAwarded;
 
   await withDeadline(

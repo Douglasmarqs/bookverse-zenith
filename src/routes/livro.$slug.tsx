@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkCheck,
   BookmarkPlus,
@@ -22,6 +22,7 @@ import { BookConversation } from "@/components/community/book-conversation";
 import { LumiAskBar } from "@/components/lumi-ask-bar";
 import { LangTag } from "@/components/lang-tag";
 import { ShareBookSheet } from "@/components/share-book-sheet";
+import { StatusPicker } from "@/components/library/status-picker";
 import { afterPaint, flyToLibrary, playBookOpen } from "@/lib/book-motion";
 import { formatMinutes } from "@/components/home/home-screen";
 import { describeFirestoreError } from "@/lib/async-utils";
@@ -40,7 +41,19 @@ import { LUMI_PICKS } from "@/lib/editorial";
 import { bookPalette } from "@/lib/faux-books";
 import { subscribeAuth } from "@/lib/firebase";
 import { fetchBookMeta, type BookMeta } from "@/lib/google-books";
-import { addToLibrary, slugFor, subscribeLibrary, type LibraryEntry } from "@/lib/library";
+import {
+  addToLibrary,
+  removeFromLibrary,
+  restoreLibraryEntry,
+  setLibraryStatus,
+  slugFor,
+  subscribeLibrary,
+  type LibraryEntry,
+  type LibraryStatus,
+} from "@/lib/library";
+import { libraryRemovals, usePendingRemovals } from "@/lib/library-optimistic";
+import { isEpubReaderId } from "@/lib/epub-store";
+import { isPdfReaderId } from "@/lib/pdf-store";
 import { bookHead, knownCopy, resolveSlug } from "@/lib/book-seo";
 
 const SOURCES: CatalogSource[] = ["gutenberg", "wikisource", "standard", "archive"];
@@ -112,15 +125,27 @@ function BookPage() {
   const [user, setUser] = useState<User | null>(null);
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
+  /** The live library answered at least once (so "not there" is known). */
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
+  // Optimistic state: shown at once, cleared when the write settles.
+  const [savedOverride, setSavedOverride] = useState<boolean | null>(null);
+  const [statusOverride, setStatusOverride] = useState<LibraryStatus | null>(null);
+  const saveSeq = useRef(0);
+  const statusSeq = useRef(0);
+  const removing = usePendingRemovals();
+  const reduce = useReducedMotion();
   const [tab, setTab] = useState<"sobre" | "fontes" | "avaliacoes" | "conversa">("sobre");
   const [expanded, setExpanded] = useState(false);
-  const [saving, setSaving] = useState(false);
   const downloads = useDownloads();
 
   useEffect(() => subscribeAuth(setUser), []);
   useEffect(() => {
+    setLibraryLoaded(false);
     if (!user || user.isAnonymous) return setLibrary([]);
-    return subscribeLibrary(user.uid, setLibrary);
+    return subscribeLibrary(user.uid, (entries) => {
+      setLibrary(entries);
+      setLibraryLoaded(true);
+    });
   }, [user]);
 
   useEffect(() => {
@@ -175,6 +200,10 @@ function BookPage() {
   const pal = bookPalette(title, author);
   const bookId = slugFor(title, author || undefined);
   const entry = useMemo(() => library.find((e) => e.id === bookId), [bookId, library]);
+  // A removal waiting for its "Desfazer" window already counts as removed.
+  const liveEntry = entry && !removing.has(entry.id) ? entry : undefined;
+  const saved = savedOverride ?? !!liveEntry;
+  const shelfStatus: LibraryStatus = statusOverride ?? liveEntry?.status ?? "quero-ler";
   const state = copy ? downloads.get(copy.key) : undefined;
   const local = copy
     ? state?.state === "done"
@@ -230,7 +259,18 @@ function BookPage() {
       });
       return;
     }
-    setSaving(true);
+    if (saved) return unsave(user.uid);
+    // Removed a moment ago and still inside "Desfazer": just cancel it.
+    if (entry && libraryRemovals.undo(entry.id)) {
+      toast.success("De volta à sua biblioteca.");
+      return;
+    }
+    // Shown as saved at once; the write goes on behind.
+    const seq = ++saveSeq.current;
+    setSavedOverride(true);
+    navigator.vibrate?.(8);
+    flyToLibrary(document.querySelector(".book3d"));
+    toast.success("Salvo na sua biblioteca.");
     try {
       await addToLibrary(
         user.uid,
@@ -241,14 +281,63 @@ function BookPage() {
           readerId,
         },
         "quero-ler",
+        // What the live library already says: skips a network read.
+        libraryLoaded ? (entry ?? null) : undefined,
       );
-      flyToLibrary(document.querySelector(".book3d"));
-      toast.success("Salvo na sua biblioteca.");
     } catch (err) {
-      toast.error(describeFirestoreError(err, "Não foi possível salvar agora."));
+      toast.error(describeFirestoreError(err, "Não foi possível salvar agora."), {
+        description: "O livro não foi adicionado. Tente de novo.",
+      });
     } finally {
-      setSaving(false);
+      if (saveSeq.current === seq) setSavedOverride(null);
     }
+  }
+
+  /** Out of the library now, deleted after the "Desfazer" window. */
+  function unsave(uid: string) {
+    const current = liveEntry;
+    if (!current) return;
+    if (current.readerId && (isEpubReaderId(current.readerId) || isPdfReaderId(current.readerId))) {
+      toast("Arquivos seus são apagados pela Biblioteca.");
+      return;
+    }
+    saveSeq.current += 1;
+    setSavedOverride(null);
+    libraryRemovals.schedule(current.id, () => removeFromLibrary(uid, current.id), {
+      delayMs: 6400,
+      onError: (err) =>
+        toast.error(describeFirestoreError(err, "Não foi possível remover agora."), {
+          description: "Ele continua na sua biblioteca.",
+        }),
+    });
+    toast("Removido da biblioteca", {
+      description: title,
+      duration: 6000,
+      action: {
+        label: "Desfazer",
+        onClick: () => {
+          if (libraryRemovals.undo(current.id)) return;
+          void restoreLibraryEntry(uid, current).catch((err) =>
+            toast.error(describeFirestoreError(err, "Não foi possível devolver o livro.")),
+          );
+        },
+      },
+    });
+  }
+
+  function changeStatus(s: LibraryStatus) {
+    if (!user || user.isAnonymous) return;
+    const seq = ++statusSeq.current;
+    setStatusOverride(s);
+    setLibraryStatus(user.uid, bookId, s, libraryLoaded ? (entry ?? null) : undefined)
+      .catch((err) =>
+        toast.error(describeFirestoreError(err, "Não foi possível mudar a estante."), {
+          description: "Nada mudou: voltamos como estava.",
+        }),
+      )
+      .finally(() => {
+        if (statusSeq.current === seq) setStatusOverride(null);
+      });
   }
 
   async function share() {
@@ -405,17 +494,38 @@ function BookPage() {
           <button
             type="button"
             onClick={() => void save()}
-            disabled={saving}
-            aria-label={entry ? "Na sua biblioteca" : "Salvar na biblioteca"}
+            aria-pressed={saved}
+            aria-label={saved ? "Na sua biblioteca. Toque para tirar" : "Salvar na biblioteca"}
             className="btn-ghost h-[54px] w-[54px] shrink-0 px-0"
           >
-            {entry ? (
+            {saved ? (
               <BookmarkCheck className="h-5 w-5 text-gold" />
             ) : (
               <BookmarkPlus className="h-5 w-5" />
             )}
           </button>
         </div>
+        {/* Which shelf, once it's in the library. Slides open only when the
+            person just saved it, never when the page loads. */}
+        <AnimatePresence initial={false}>
+          {saved && user && !user.isAnonymous && (
+            <motion.div
+              key="shelf"
+              initial={savedOverride && !reduce ? { height: 0, opacity: 0 } : false}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              className="overflow-hidden"
+            >
+              <StatusPicker
+                value={shelfStatus}
+                onChange={changeStatus}
+                extra={false}
+                className="mx-4 mt-3"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
         {copy === null && (
           <p className="mx-6 mt-3 text-center text-[13px] text-muted-foreground">
             Não achamos uma cópia grátis deste livro. Se você tem o arquivo, importe-o na sua

@@ -2610,6 +2610,137 @@ html[data-theme="escuro"] .bookcase {
   }
 }
 
+/* Books drop onto the shelves only the first time the Biblioteca shows in
+   a session; switching filters or saving never replays it. */
+.bookcase[data-settled="true"] .shelf-book-btn,
+.bookcase[data-settled="true"] .bookcase-lumi {
+  animation: none;
+}
+
+/* Removing a book: it lifts and fades out where it stands; the shelf
+   closes the gap only after it's gone. */
+.shelf-book[data-leaving="true"] .shelf-book-body {
+  opacity: 0;
+  transform: translate3d(0, -14px, 0) scale(0.9);
+  transition:
+    transform 320ms var(--ease-out-expo),
+    opacity 240ms ease;
+}
+.shelf-book[data-leaving="true"] .shelf-caption,
+.shelf-book[data-leaving="true"]::after {
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.lib-leave {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 340ms var(--ease-out-expo),
+    opacity 220ms ease,
+    transform 320ms var(--ease-out-expo);
+}
+.lib-leave > * {
+  min-height: 0;
+  overflow: hidden;
+}
+.lib-leave[data-leaving="true"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.lib-leave-tile[data-leaving="true"] {
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    transform 320ms var(--ease-out-expo),
+    opacity 240ms ease;
+}
+
+/* Volumes of one work on the shelf: the cover sits on a little stack. */
+.series-stack {
+  position: relative;
+  display: block;
+}
+.series-stack::before,
+.series-stack::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 4px 8px 8px 4px;
+  background: color-mix(in oklab, var(--stack, #8a6a4a) 70%, #000);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+.series-stack::before {
+  transform: translate(7px, -5px) rotate(3deg);
+  opacity: 0.55;
+}
+.series-stack::after {
+  transform: translate(3.5px, -2.5px) rotate(1.5deg);
+  opacity: 0.8;
+}
+.series-stack > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* "Lido": the check draws itself when it becomes the shelf. */
+.check-draw path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 420ms var(--ease-out-expo) 60ms;
+}
+.check-draw[data-on="true"] path {
+  stroke-dashoffset: 0;
+}
+.done-burst {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  pointer-events: none;
+}
+.done-burst i {
+  position: absolute;
+  left: -2.5px;
+  top: -2.5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 2px;
+  opacity: 0;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12);
+  animation: done-burst 620ms var(--ease-out-expo) both;
+}
+@keyframes done-burst {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateY(-4px) scale(0.6);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-22px) scale(1);
+  }
+}
+
+/* Favorite heart: a liquid surface rises (and slides a little sideways,
+   which reads as a wave) inside the outline. */
+.liquid-heart-fill {
+  transform: translate(0, 20px);
+  transition: transform 680ms cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+[data-full="true"] > g > .liquid-heart-fill {
+  transform: translate(-12px, -3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .done-burst {
+    display: none;
+  }
+  .check-draw path,
+  .liquid-heart-fill {
+    transition: none;
+  }
+}
+
 /* ——— App-like touch ————————————————————————————————————————————————
    No text selection, magnifier or link/image callout when pressing the
    interface (it felt like a web page, everything turning blue). Reading

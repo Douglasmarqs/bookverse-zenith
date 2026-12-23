@@ -1,20 +1,15 @@
 /**
  * Free-books catalogue — browser side.
  *
- * searchCatalog() asks our server (Gutenberg, Standard Ebooks, Internet
- * Archive) and Wikisource directly, in parallel, then ranks everything
+ * searchCatalog() asks our server for every source (Gutenberg, Wikisource,
+ * Standard Ebooks, Internet Archive), in parallel, then ranks everything
  * together. downloadBook() fetches the EPUB, parses it with the same
  * importer as personal files and keeps it on the device (and in the
  * reader's cloud copy when signed in), so it opens offline from then on.
  */
 import { useEffect, useState } from "react";
 
-import {
-  parseWikisource,
-  rankCatalog,
-  type CatalogBook,
-  type CatalogSource,
-} from "./catalog-shared";
+import { rankCatalog, type CatalogBook, type CatalogSource } from "./catalog-shared";
 import { getFirebase } from "./firebase";
 import { saveEpubBook, uploadEpubBookToCloud, deleteEpubBook } from "./epub-store";
 import { addToLibrary } from "./library";
@@ -32,21 +27,14 @@ export const SOURCE_LABEL: Record<CatalogSource, string> = {
 
 const cache = new Map<string, Promise<CatalogBook[]>>();
 
-async function searchWikisourceDirect(q: string, signal?: AbortSignal): Promise<CatalogBook[]> {
-  try {
-    const r = await fetch(
-      `https://pt.wikisource.org/w/api.php?action=query&list=search&srnamespace=0&srlimit=14&format=json&origin=*&srsearch=${encodeURIComponent(q)}`,
-      {
-        signal,
-        headers: { "Api-User-Agent": "BookVerse/1.0 (+https://bookverse-zenith.vercel.app)" },
-      },
-    );
-    if (!r.ok) return [];
-    return parseWikisource(await r.json());
-  } catch {
-    return [];
-  }
-}
+/**
+ * Wikisource through our server too. Calling pt.wikisource.org from the
+ * browser showed CORS errors in production: when Wikimedia's edge refuses
+ * a request (rate limit, blocked client) its error page carries no CORS
+ * header, so the browser reports it as CORS and logs it in red. The
+ * server's answer is also CDN-cached.
+ */
+const searchWikisource = (q: string, signal?: AbortSignal) => searchServer(q, "wikisource", signal);
 
 async function searchServer(
   q: string,
@@ -105,7 +93,7 @@ export function searchCatalog(
   const p = Promise.all([
     searchServer(query, "standard,archive"),
     searchGutenberg(query),
-    searchWikisourceDirect(query),
+    searchWikisource(query),
   ]).then((parts) => rankCatalog(parts.flat(), query, opts.lang));
   cache.set(key, p);
   p.catch(() => cache.delete(key));
@@ -131,7 +119,7 @@ export function searchCatalogLive(
   const jobs = [
     searchServer(query, "standard,archive", ctrl.signal),
     searchGutenberg(query, ctrl.signal),
-    searchWikisourceDirect(query, ctrl.signal),
+    searchWikisource(query, ctrl.signal),
   ];
   let pending = jobs.length;
   for (const job of jobs) {
