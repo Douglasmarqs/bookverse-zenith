@@ -54,7 +54,7 @@ import {
 import { libraryRemovals, usePendingRemovals } from "@/lib/library-optimistic";
 import { isEpubReaderId } from "@/lib/epub-store";
 import { isPdfReaderId } from "@/lib/pdf-store";
-import { bookHead, knownCopy, resolveSlug } from "@/lib/book-seo";
+import { bookHead, bookPageInfo, knownCopy, resolveSlug } from "@/lib/book-seo";
 
 const SOURCES: CatalogSource[] = ["gutenberg", "wikisource", "standard", "archive"];
 
@@ -341,7 +341,8 @@ function BookPage() {
   }
 
   async function share() {
-    const url = window.location.href;
+    // The clean canonical link, without tracking or cover parameters.
+    const url = bookPageInfo(search, slug).url;
     try {
       if (navigator.share)
         await navigator.share({ title, text: `Leia "${title}" grátis no BookVerse`, url });

@@ -28,7 +28,7 @@ import type { User } from "firebase/auth";
 
 import { AmbiencePicker } from "@/components/ambience-picker";
 import { LumiMascot } from "@/components/lumi-mascot";
-import { HoldToDelete } from "@/components/settings/hold-to-delete";
+import { HoldButton } from "@/components/ui/hold-button";
 import { ReminderPanel, useReminderLabel } from "@/components/settings/reminder-panel";
 import { TopBar } from "@/components/shell/top-bar";
 import { UserAvatar } from "@/components/user-avatar";
@@ -571,12 +571,15 @@ function AjustesPage({ user }: { user: User }) {
                 O Google vai pedir para confirmar que é você.
               </p>
             )}
-            <HoldToDelete
-              busy={deleting}
-              onConfirm={() => void handleDeleteAccount()}
-              label="Segure para excluir a conta"
-              describedBy="delete-account-what"
-            />
+            <HoldButton
+              onConfirm={handleDeleteAccount}
+              durationMs={1800}
+              disabled={deleting}
+              busyLabel="Excluindo…"
+              hint="Soltar antes do fim cancela. Depois de excluída, a conta não volta."
+            >
+              Segure para excluir a conta
+            </HoldButton>
             <button
               type="button"
               onClick={() => {
