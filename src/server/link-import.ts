@@ -9,60 +9,38 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
+import { isPrivateAddress } from "./net-guard";
+
 const MAX_BYTES = 60 * 1024 * 1024;
 const UA = "BookVerse/1.0 (+https://bookverse-zenith.vercel.app)";
 
 const fail = (error: string, status: number) => Response.json({ error }, { status });
-
-function privateV4(ip: string): boolean {
-  const [a = 0, b = 0] = ip.split(".").map(Number);
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    a >= 224 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 198 && (b === 18 || b === 19))
-  );
-}
-
-function privateIp(ip: string): boolean {
-  if (isIP(ip) === 4) return privateV4(ip);
-  const v6 = ip.toLowerCase();
-  const mapped = v6.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return privateV4(mapped[1]!);
-  return (
-    v6 === "::" ||
-    v6 === "::1" ||
-    v6.startsWith("fc") ||
-    v6.startsWith("fd") ||
-    v6.startsWith("fe8") ||
-    v6.startsWith("fe9") ||
-    v6.startsWith("fea") ||
-    v6.startsWith("feb") ||
-    v6.startsWith("ff")
-  );
-}
 
 async function publicHost(url: URL): Promise<boolean> {
   if (url.protocol !== "https:") return false;
   if (url.username || url.password) return false;
   if (url.port && url.port !== "443") return false;
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  if (!host.includes(".") || /\.(local|internal|localhost)$/i.test(host)) return false;
-  if (isIP(host)) return !privateIp(host);
+  if (isIP(host)) return !isPrivateAddress(host);
+  if (!host.includes(".") || /\.(local|internal|localhost|lan|home\.arpa)$/i.test(host))
+    return false;
   try {
     const addrs = await lookup(host, { all: true, verbatim: true });
-    return addrs.length > 0 && addrs.every((a) => !privateIp(a.address));
+    return addrs.length > 0 && addrs.every((a) => !isPrivateAddress(a.address));
   } catch {
     return false;
   }
 }
 
 function fileName(r: Response, url: URL): string {
+  // No control characters or path separators, and a sane length.
+  return Array.from(rawFileName(r, url))
+    .filter((ch) => ch.charCodeAt(0) > 0x1f && ch !== "\u007f" && ch !== "/" && ch !== "\\")
+    .join("")
+    .slice(0, 200);
+}
+
+function rawFileName(r: Response, url: URL): string {
   const cd = r.headers.get("content-disposition") ?? "";
   const star = cd.match(/filename\*=UTF-8''([^;]+)/i);
   if (star) {
@@ -124,6 +102,9 @@ function gutenbergId(url: URL): string | null {
   return m ? m[1]! : null;
 }
 
+/** Never a book: pictures, media and scripts are refused outright. */
+const BLOCKED_TYPES = /^\s*(image|video|audio)\/|javascript|ecmascript|svg/i;
+
 const SAFE_TYPES = new Set(["application/epub+zip", "application/pdf", "text/plain"]);
 
 function safeType(raw: string): string {
@@ -179,6 +160,9 @@ export async function importLink(raw: string): Promise<Response> {
     if (!r.ok || !r.body)
       return fail("O site não entregou o arquivo (erro " + r.status + ").", 502);
     const type = r.headers.get("content-type") ?? "";
+    if (BLOCKED_TYPES.test(type)) {
+      return fail("Esse link não leva a um livro (EPUB, PDF, MOBI, FB2, CBZ ou TXT).", 415);
+    }
     if (/text\/html|xhtml/i.test(type)) {
       return fail(
         "Esse link abre uma página, não um arquivo. Use o link de download direto (ou deixe o arquivo público).",

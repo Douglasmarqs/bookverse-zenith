@@ -33,3 +33,11 @@ dist-ssr
 
 # Cloud Functions compiladas: geradas pelo build antes de cada deploy
 functions/lib/
+
+# Segredos locais: nunca versionar (a chave web do Firebase entra pelo build)
+.env
+.env.*
+!.env.example
+*.pem
+*-service-account*.json
+serviceAccount*.json

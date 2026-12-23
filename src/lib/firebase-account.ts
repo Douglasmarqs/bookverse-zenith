@@ -18,7 +18,7 @@ import { getFirebase, getPrimaryProvider } from "./firebase";
 
 /** Re-authenticates the current user — required by Firebase before
  * sensitive operations like changing password or deleting the account. */
-async function reauthenticate(currentPassword?: string): Promise<void> {
+export async function reauthenticate(currentPassword?: string): Promise<void> {
   const fb = getFirebase();
   const user = fb?.auth.currentUser;
   if (!fb || !user) throw new Error("Você precisa estar logado.");
@@ -39,6 +39,24 @@ export async function changePassword(currentPassword: string, newPassword: strin
   if (!fb?.auth.currentUser) throw new Error("Você precisa estar logado.");
   await reauthenticate(currentPassword);
   await fbUpdatePassword(fb.auth.currentUser, newPassword);
+}
+
+/**
+ * Account deletion in the safe order: confirm who it is first (password or
+ * Google popup), and only then erase the data and the Auth record. Before,
+ * the data went first, so a wrong password left an empty account behind.
+ * `eraseData` runs between the two steps (see deleteUserData).
+ */
+export async function deleteAccountSafely(
+  eraseData: () => Promise<void>,
+  currentPassword?: string,
+): Promise<void> {
+  const fb = getFirebase();
+  if (!fb?.auth.currentUser) throw new Error("Você precisa estar logado.");
+  await reauthenticate(currentPassword);
+  await eraseData();
+  // Re-authentication is fresh (Firebase asks for one in the last 5 minutes).
+  await deleteUser(fb.auth.currentUser);
 }
 
 /** Deletes the user's Auth account. Firestore data cleanup happens

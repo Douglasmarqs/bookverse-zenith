@@ -17,6 +17,9 @@
  * model in the chain adds listening capacity (the app asks for ~1½ min of
  * audio per request, under one request a minute per listener).
  */
+import { firstIssue, queryObject, ttsBody, ttsQuery, TTS_MAX_BODY } from "./api-schemas";
+import { apiError, clientIp, createRateLimiter, isCrossSite, readJsonBody } from "./api-guard";
+
 const ELEVEN_CHAIN = [
   "elevenlabs/eleven-multilingual-v2",
   "elevenlabs/eleven-v4",
@@ -160,19 +163,9 @@ const MAX_CHARS = 1500;
 let restingUntil = 0;
 /** Passages per address per hour (several hours of listening). */
 const HOURLY_LIMIT = 240;
-const hits = new Map<string, { n: number; reset: number }>();
-
-function limited(ip: string): boolean {
-  const now = Date.now();
-  const h = hits.get(ip);
-  if (!h || h.reset < now) {
-    hits.set(ip, { n: 1, reset: now + 3_600_000 });
-    if (hits.size > 5000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
-    return false;
-  }
-  h.n++;
-  return h.n > HOURLY_LIMIT;
-}
+const hourly = createRateLimiter({ limit: HOURLY_LIMIT, windowMs: 3_600_000 });
+/** Bursts: the app asks for about one passage a minute while listening. */
+const burst = createRateLimiter({ limit: 20, windowMs: 60_000 });
 
 function gatewayKey(request: Request): string | null {
   return (
@@ -258,7 +251,11 @@ export async function handleTts(request: Request): Promise<Response> {
   const key = gatewayKey(request);
   const enabled = !!key && process.env.TTS_DISABLED !== "1" && Date.now() > restingUntil;
 
-  if (url.searchParams.has("voices")) {
+  const query = queryObject(url);
+  const q = query ? ttsQuery.safeParse(query) : null;
+  if (!q?.success) return apiError(q ? firstIssue(q.error) : "Pedido inválido.", 400);
+
+  if ("voices" in q.data) {
     return json(
       {
         voices: enabled
@@ -274,21 +271,34 @@ export async function handleTts(request: Request): Promise<Response> {
     );
   }
   if (!enabled) return json({ error: "not-configured" }, 503);
+  if (isCrossSite(request)) return apiError("Pedido de outro site.", 403);
 
   const isPrivate = request.method === "POST";
-  let rawText = url.searchParams.get("t") ?? "";
-  let voiceId = url.searchParams.get("v");
+  let rawText = "";
+  let voiceId: string | undefined;
   if (isPrivate) {
-    const body = (await request.json().catch(() => null)) as { t?: unknown; v?: unknown } | null;
-    rawText = typeof body?.t === "string" ? body.t.slice(0, MAX_CHARS * 2) : "";
-    voiceId = typeof body?.v === "string" ? body.v : null;
+    // The reader's own text travels only in the body, never in the URL.
+    if (url.search) return apiError("Envie o texto só no corpo.", 400);
+    const read = await readJsonBody(request, TTS_MAX_BODY);
+    if (!read.ok) return apiError(read.error, read.status);
+    const body = ttsBody.safeParse(read.data);
+    if (!body.success) return apiError(firstIssue(body.error), 400);
+    rawText = body.data.t;
+    voiceId = body.data.v;
+  } else {
+    rawText = q.data.t;
+    voiceId = q.data.v;
   }
   const text = rawText.replace(/\s+/g, " ").trim().slice(0, MAX_CHARS);
   const voice = NATURAL_VOICES.find((v) => v.id === voiceId) ?? NATURAL_VOICES[0]!;
   if (!text) return json({ error: "Texto vazio." }, 400);
 
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
-  if (limited(ip)) return json({ error: "limit" }, 429);
+  const ip = clientIp(request);
+  if (burst.hit(ip) || hourly.hit(ip)) {
+    return json({ error: "limit" }, 429, {
+      "Retry-After": String(Math.max(burst.retryAfter(ip), hourly.retryAfter(ip), 1)),
+    });
+  }
 
   let lastError = "";
   let outOfCredit = false;
@@ -343,5 +353,6 @@ export async function handleTts(request: Request): Promise<Response> {
     const wait = busyFor || Math.ceil((soonest - Date.now()) / 1000);
     return json({ error: "busy", retryAfter: wait }, 429, { "Retry-After": String(wait) });
   }
-  return json({ error: "unavailable", detail: lastError.slice(0, 120) }, 502);
+  // The provider's message stays in the server log, not in the answer.
+  return json({ error: "unavailable" }, 502);
 }

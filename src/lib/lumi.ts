@@ -49,9 +49,17 @@ async function askLumiServer(
   context?: LumiContext | null,
 ): Promise<string | null> {
   try {
+    // Signed in: the server checks this token and gives the account its own
+    // quota (people behind one network no longer share a single limit).
+    const token = await getFirebase()
+      ?.auth.currentUser?.getIdToken()
+      .catch(() => null);
     const r = await fetch("/api/lumi", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify({ messages, context: context ?? null }),
     });
     if (r.status === 503 || r.status === 404) return null;

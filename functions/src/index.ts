@@ -34,6 +34,7 @@ export { searchPublicDomainBooks, getPublicDomainBook } from "./public-domain";
 export { searchGoogleBooks, getGoogleBookMeta } from "./google-books";
 export { sendReadingReminders } from "./reminders";
 export { notifyShareComment, cleanupShare, cleanupDeletedProfile } from "./shares";
+export { purgeDeletedAccount } from "./account";
 
 const GROQ_API_KEY = defineSecret("GROQ_API_KEY");
 
@@ -76,23 +77,21 @@ function buildSystemPrompt(context?: LumiContext | null): string {
     "Nunca revele acontecimentos posteriores à posição informada e nunca invente fatos ausentes do contexto. " +
     "Nunca reproduza trechos extensos protegidos por direitos autorais; prefira parafrasear e resumir com suas próprias palavras.";
 
-  if (context?.bookTitle) {
-    prompt += `\n\nO leitor está lendo agora: "${context.bookTitle}"${
-      context.bookAuthor ? ` de ${context.bookAuthor}` : ""
-    }.`;
+  // Only strings, and only their start: the browser decides what is sent.
+  const s = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+  const title = s(context?.bookTitle, 200);
+  const author = s(context?.bookAuthor, 120);
+  const chapter = s(context?.chapterTitle, 200);
+  const excerpt = s(context?.chapterExcerpt, 1500);
+  const selected = s(context?.selectedText, 900);
+  const position = s(context?.positionLabel, 120);
+  if (title) prompt += `\n\nO leitor está lendo agora: "${title}"${author ? ` de ${author}` : ""}.`;
+  if (chapter) prompt += ` Capítulo atual: "${chapter}".`;
+  if (excerpt) {
+    prompt += ` Trecho de referência do capítulo (contexto interno, não repita literalmente): ${excerpt}`;
   }
-  if (context?.chapterTitle) {
-    prompt += ` Capítulo atual: "${context.chapterTitle}".`;
-  }
-  if (context?.chapterExcerpt) {
-    prompt += ` Trecho de referência do capítulo (contexto interno, não repita literalmente): ${context.chapterExcerpt.slice(0, 1500)}`;
-  }
-  if (context?.selectedText) {
-    prompt += ` Trecho que a pessoa selecionou agora: ${context.selectedText.slice(0, 900)}.`;
-  }
-  if (context?.positionLabel) {
-    prompt += ` Posição aproximada de leitura: ${context.positionLabel.slice(0, 120)}.`;
-  }
+  if (selected) prompt += ` Trecho que a pessoa selecionou agora: ${selected}.`;
+  if (position) prompt += ` Posição aproximada de leitura: ${position}.`;
   return prompt;
 }
 
@@ -111,9 +110,18 @@ export const askLumi = onCall<AskLumiRequest>(
       throw new HttpsError("invalid-argument", "Conversa muito longa — inicie um novo tópico.");
     }
     for (const m of messages) {
-      if (!m.text || m.text.length > MAX_MESSAGE_LENGTH) {
+      if (
+        !m ||
+        (m.role !== "user" && m.role !== "assistant") ||
+        typeof m.text !== "string" ||
+        !m.text ||
+        m.text.length > MAX_MESSAGE_LENGTH
+      ) {
         throw new HttpsError("invalid-argument", "Mensagem inválida ou muito longa.");
       }
+    }
+    if (context != null && typeof context !== "object") {
+      throw new HttpsError("invalid-argument", "Contexto inválido.");
     }
 
     try {
@@ -181,7 +189,13 @@ export const recommendNextBook = onCall<RecommendRequest>(
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Faça login para receber recomendações.");
     }
-    const titles = (request.data?.recentTitles ?? []).filter((t) => t?.title);
+    const raw = Array.isArray(request.data?.recentTitles) ? request.data.recentTitles : [];
+    const titles = raw
+      .filter((t) => t && typeof t.title === "string" && t.title.trim())
+      .map((t) => ({
+        title: t.title.slice(0, 200),
+        author: typeof t.author === "string" ? t.author.slice(0, 120) : undefined,
+      }));
     if (titles.length === 0) {
       throw new HttpsError(
         "failed-precondition",

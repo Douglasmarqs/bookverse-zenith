@@ -3018,3 +3018,40 @@ html[data-theme="escuro"] .book-surface {
     rotate: none;
   }
 }
+
+/* a11y ------------------------------------------------------------------
+   Focus and contrast only. Kept outside @layer on purpose: unlayered rules
+   win over Tailwind utilities, so `outline-none` on a button or link can no
+   longer hide where the keyboard is. The ring is in the brand tone, at 3:1
+   or more against both themes (WCAG 2.4.7 / 1.4.11). */
+[data-theme="claro"] {
+  --focus-ring: #c2370d;
+  /* Hints and secondary labels: 4.5:1 on page, card and surface-2. */
+  --faint: #6b6a64;
+  /* Red text ("Excluir minha conta") was 4.3:1 on the page; now 5.2:1,
+     and white on red buttons goes from 4.8:1 to 5.7:1. */
+  --destructive: #c4281e;
+}
+[data-theme="escuro"] {
+  --focus-ring: var(--gold);
+}
+:focus-visible,
+label:has(> input.sr-only:focus-visible),
+label:has(> input[type="file"]:focus-visible) {
+  outline: 2.5px solid var(--focus-ring, var(--gold));
+  outline-offset: 2px;
+}
+/* Text fields already show focus with their border; a thinner ring keeps
+   them calm while still visible from the keyboard. */
+input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline-width: 2px;
+  outline-offset: 1px;
+}
+/* Small orange text on light backgrounds: #ff4d1a is 3.3:1, too faint to
+   read at 11-13 px. The same hue, darker, reaches 4.9:1. Backgrounds,
+   icons on dark chips and the dark theme keep the brand orange. */
+[data-theme="claro"] .text-gold:not(:is(.bg-foreground, .bg-night, .bg-black) *) {
+  color: #c2370d;
+}
