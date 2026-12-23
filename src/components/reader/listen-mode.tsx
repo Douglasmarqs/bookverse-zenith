@@ -41,6 +41,7 @@ import { toast } from "sonner";
 import { BookArt } from "@/components/book-art";
 import { bookPalette } from "@/lib/faux-books";
 import { backdropClose } from "@/lib/backdrop";
+import { useSheetDrag } from "@/hooks/use-sheet-drag";
 
 interface Props {
   open: boolean;
@@ -284,6 +285,8 @@ export function ListenMode({
   const [allowed, setAllowed] = useState(true);
   const allowedRef = useRef(true);
   const [consentOpen, setConsentOpen] = useState(false);
+  const pickerSheet = useSheetDrag(() => setPickerOpen(false));
+  const consentSheet = useSheetDrag(() => setConsentOpen(false));
   const pendingFrom = useRef(0);
   useEffect(() => {
     const ok = !privateText || consentList().includes(bookKey);
@@ -556,7 +559,7 @@ export function ListenMode({
               const fallback = deviceVoices[0];
               setChoice(fallback ? { kind: "device", uri: fallback.voiceURI } : null);
               if (fallback)
-                toast.message("Vozes naturais indisponíveis — usando a voz do aparelho.");
+                toast.message("Vozes naturais indisponíveis. Usando a voz do aparelho.");
               else stop();
               return;
             }
@@ -1033,7 +1036,7 @@ export function ListenMode({
                     className="overflow-hidden text-center text-[12px] font-medium opacity-75"
                   >
                     <span className="mt-2 inline-block">
-                      Muita gente ouvindo agora — a voz do aparelho segue por instantes e a{" "}
+                      Muita gente ouvindo agora: a voz do aparelho segue por instantes e a{" "}
                       {voiceName} volta sozinha.
                     </span>
                   </motion.p>
@@ -1100,15 +1103,19 @@ export function ListenMode({
                   {...backdropClose(() => setPickerOpen(false))}
                 />
                 <motion.div
+                  ref={pickerSheet.sheetRef}
                   role="dialog"
                   aria-label="Escolher voz"
-                  initial={{ y: "100%" }}
-                  animate={{ y: 0 }}
-                  exit={{ y: "100%" }}
-                  transition={{ type: "spring", stiffness: 340, damping: 34 }}
-                  className="fixed inset-x-0 bottom-0 z-[82] mx-auto max-h-[78dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[30px] bg-[#fbfaf7] px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 text-[#1b1b1b] shadow-2xl dark:bg-[#1c1c1f] dark:text-[#f3f2ee]"
+                  {...pickerSheet.presence}
+                  style={{ y: pickerSheet.y }}
+                  className="fixed inset-x-0 bottom-0 z-[82] mx-auto max-h-[78dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[30px] bg-[#fbfaf7] px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-[#1b1b1b] shadow-2xl dark:bg-[#1c1c1f] dark:text-[#f3f2ee]"
                 >
-                  <div className="mx-auto mb-3 h-[5px] w-10 rounded-full bg-black/15 dark:bg-white/20" />
+                  <div
+                    {...pickerSheet.handleProps}
+                    className="-mx-5 -mb-3 flex h-11 cursor-grab items-start justify-center pt-3"
+                  >
+                    <span className="h-[5px] w-10 rounded-full bg-black/15 dark:bg-white/20" />
+                  </div>
                   <div className="flex items-center justify-between">
                     <p className="font-display text-xl">Escolha a voz</p>
                     <button
@@ -1180,7 +1187,7 @@ export function ListenMode({
                       })}
                       <p className="mt-3 rounded-2xl bg-black/[.04] p-3 text-[12.5px] leading-relaxed opacity-80 dark:bg-white/[.06]">
                         {isApple
-                          ? "Dica: no iPhone, baixe vozes melhores em Ajustes › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil) — escolha uma “Premium” ou “Aprimorada”."
+                          ? "Dica: no iPhone, baixe vozes melhores em Ajustes › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil). Escolha uma “Premium” ou “Aprimorada”."
                           : "Dica: no Android, instale vozes melhores em Configurações › Acessibilidade › Saída de texto para fala › Google › Instalar dados de voz › Português (Brasil)."}
                       </p>
                     </>
@@ -1201,15 +1208,19 @@ export function ListenMode({
                   {...backdropClose(() => setConsentOpen(false))}
                 />
                 <motion.div
+                  ref={consentSheet.sheetRef}
                   role="dialog"
                   aria-label="Voz natural neste arquivo"
-                  initial={{ y: "100%" }}
-                  animate={{ y: 0 }}
-                  exit={{ y: "100%" }}
-                  transition={{ type: "spring", stiffness: 340, damping: 34 }}
-                  className="fixed inset-x-0 bottom-0 z-[84] mx-auto w-full max-w-md rounded-t-[30px] bg-[#fbfaf7] px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 text-[#1b1b1b] shadow-2xl dark:bg-[#1c1c1f] dark:text-[#f3f2ee]"
+                  {...consentSheet.presence}
+                  style={{ y: consentSheet.y }}
+                  className="fixed inset-x-0 bottom-0 z-[84] mx-auto w-full max-w-md rounded-t-[30px] bg-[#fbfaf7] px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-[#1b1b1b] shadow-2xl dark:bg-[#1c1c1f] dark:text-[#f3f2ee]"
                 >
-                  <div className="mx-auto mb-4 h-[5px] w-10 rounded-full bg-black/15 dark:bg-white/20" />
+                  <div
+                    {...consentSheet.handleProps}
+                    className="-mx-5 -mb-2 flex h-11 cursor-grab items-start justify-center pt-3"
+                  >
+                    <span className="h-[5px] w-10 rounded-full bg-black/15 dark:bg-white/20" />
+                  </div>
                   <span className="grid h-11 w-11 place-items-center rounded-full bg-black/[.05] dark:bg-white/10">
                     <ShieldCheck className="h-[22px] w-[22px]" />
                   </span>

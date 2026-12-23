@@ -164,7 +164,12 @@ export function CursorSpotlight() {
 /** Light haptic tick on supporting phones; silently ignored elsewhere. */
 export function haptic(ms = 8) {
   try {
-    if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(ms);
+    if (typeof navigator === "undefined" || !("vibrate" in navigator)) return;
+    // Before the first tap Chrome refuses (and logs a warning); skip it.
+    const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } })
+      .userActivation;
+    if (activation && !activation.hasBeenActive) return;
+    navigator.vibrate(ms);
   } catch {
     // vibration unsupported or blocked
   }

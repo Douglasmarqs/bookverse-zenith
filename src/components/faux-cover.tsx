@@ -5,6 +5,7 @@
  */
 import { useId } from "react";
 import { motifSvg, type FauxBook } from "@/lib/faux-books";
+import { coverAlt } from "@/lib/seo";
 
 /** Title lines: hand-set for the classics, otherwise one line when it fits
  * and balanced breaks (max four lines) when it doesn't. */
@@ -28,10 +29,16 @@ export function FauxCover({
   book,
   className = "",
   showText = true,
+  decorative = false,
+  label,
 }: {
   book: FauxBook;
   className?: string;
   showText?: boolean;
+  /** Next to the title already (or under a real cover image): hide it from screen readers. */
+  decorative?: boolean;
+  /** Text alternative; "Capa de Título, de Autor" by default. */
+  label?: string;
   /** Kept for older call sites; the art already leaves room at the top. */
   padTop?: boolean;
 }) {
@@ -46,8 +53,9 @@ export function FauxCover({
   return (
     <div
       className={`relative aspect-[2/3] overflow-hidden rounded-[4px_8px_8px_4px] ${className}`}
-      role="img"
-      aria-label={`${book.title}, de ${book.author}`}
+      {...(decorative
+        ? { "aria-hidden": true }
+        : { role: "img", "aria-label": label ?? coverAlt(book.title, book.author) })}
     >
       <svg viewBox="0 0 200 300" width="100%" height="100%" className="block" aria-hidden="true">
         <defs>

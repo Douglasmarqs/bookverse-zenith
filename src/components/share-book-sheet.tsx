@@ -10,6 +10,8 @@ import { BookArt } from "@/components/book-art";
 import { describeFirestoreError } from "@/lib/async-utils";
 import { backdropClose } from "@/lib/backdrop";
 import { createShare, NOTE_MAX, type SharedBook } from "@/lib/shares";
+import { useSheetDrag } from "@/hooks/use-sheet-drag";
+import { useKeepFocusedVisible, useKeyboardInset } from "@/hooks/use-keyboard-inset";
 
 /**
  * "Compartilhar" on a book page, for members: recommend it with a note and
@@ -31,6 +33,9 @@ export function ShareBookSheet({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState<string | null>(null);
+  const sheet = useSheetDrag(() => close());
+  const kb = useKeyboardInset(open);
+  useKeepFocusedVisible(sheet.sheetRef, { enabled: open });
 
   useEffect(() => {
     if (!open) return;
@@ -87,15 +92,22 @@ export function ShareBookSheet({
             {...backdropClose(close)}
           />
           <motion.div
+            ref={sheet.sheetRef}
             role="dialog"
             aria-label="Indicar este livro"
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ type: "spring", stiffness: 380, damping: 36 }}
-            className="fixed inset-x-0 bottom-0 z-[81] mx-auto max-h-[90dvh] w-full max-w-[520px] overflow-y-auto overscroll-contain rounded-t-[30px] bg-card px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 text-foreground shadow-2xl lg:bottom-6 lg:rounded-[30px]"
+            {...sheet.presence}
+            style={{
+              y: sheet.y,
+              ...(kb.inset ? { bottom: kb.inset, maxHeight: Math.max(260, kb.height - 12) } : null),
+            }}
+            className="fixed inset-x-0 bottom-0 z-[81] mx-auto max-h-[90dvh] w-full max-w-[520px] overflow-y-auto overscroll-contain rounded-t-[30px] bg-card px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-foreground shadow-2xl lg:bottom-6 lg:rounded-[30px]"
           >
-            <div className="mx-auto mb-3 h-[5px] w-10 rounded-full bg-foreground/15" />
+            <div
+              {...sheet.handleProps}
+              className="-mx-5 -mb-3 flex h-11 cursor-grab items-start justify-center pt-3 active:cursor-grabbing"
+            >
+              <span className="h-[5px] w-10 rounded-full bg-foreground/15" />
+            </div>
             <div className="flex items-start gap-3">
               <div className="w-[52px] shrink-0">
                 <BookArt title={book.title} author={book.author} cover={book.cover} />

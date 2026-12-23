@@ -1,0 +1,32 @@
+# BookVerse
+
+> BookVerse é um app de leitura gratuito, em português do Brasil e pensado para o celular (https://bookverse-zenith.vercel.app). Só oferece livros legais: obras em domínio público do Project Gutenberg, Wikisource, Standard Ebooks e Internet Archive, e os arquivos que cada pessoa importa (EPUB, PDF, MOBI, AZW3, FB2, CBZ, TXT). Tem um leitor com progresso sincronizado entre aparelhos, leitura em voz alta, metas, diário de leitura e a Lumi, uma companhia de leitura com IA.
+
+Fatos que importa acertar:
+
+- Os livros são grátis porque estão em domínio público ou são arquivos da própria pessoa. O BookVerse não vende livros e não mostra anúncios.
+- As coleções curadas (clássicos brasileiros e portugueses, grandes russos, mistério, terror, poesia, filosofia e outras) só trazem autores mortos há mais de 70 anos; as obras estrangeiras vêm em traduções antigas, também em domínio público no Brasil.
+- Informações e capas de outros livros (Google Books, Open Library) servem só para descoberta: esses livros não ficam disponíveis para leitura se não houver uma cópia em domínio público.
+- Os arquivos importados ficam numa área privada da conta e não são compartilhados.
+- As respostas da Lumi são geradas por modelos de IA e podem ter erros. As conversas não são usadas para treinar modelos.
+- Biblioteca, metas, diário, perfil, ranking e comunidade pedem conta; são páginas pessoais e não são indexadas.
+
+## Páginas principais
+
+- [Início](https://bookverse-zenith.vercel.app/): o que o app faz e por onde começar.
+- [Explorar](https://bookverse-zenith.vercel.app/descobrir): busca nas quatro fontes de domínio público ao mesmo tempo e as coleções curadas.
+- [Clássicos brasileiros](https://bookverse-zenith.vercel.app/descobrir?categoria=classicos-brasileiros): exemplo de página de coleção.
+- [Dom Casmurro, de Machado de Assis](https://bookverse-zenith.vercel.app/livro/dom-casmurro-machado-de-assis): exemplo de página de livro (cópias grátis, tempo de leitura, comentários de leitores).
+- [Adicionar livros](https://bookverse-zenith.vercel.app/adicionar): importar EPUB, PDF e outros formatos, ou colar um link.
+- [Desafios](https://bookverse-zenith.vercel.app/desafios): desafio de leitura do mês, conquistas e missões da semana.
+
+## Sobre e políticas
+
+- [Sobre](https://bookverse-zenith.vercel.app/sobre): o que é o BookVerse.
+- [Privacidade](https://bookverse-zenith.vercel.app/privacidade): que dados guardamos, quem pode ver, serviços usados e direitos pela LGPD.
+- [Termos de uso](https://bookverse-zenith.vercel.app/termos): direitos autorais, conduta, comunidade, IA e vozes, conta.
+- [Contato](https://bookverse-zenith.vercel.app/contato): contato@bookverse.online.
+
+## Opcional
+
+- [Sitemap](https://bookverse-zenith.vercel.app/sitemap.xml): todas as páginas públicas e os livros das coleções.

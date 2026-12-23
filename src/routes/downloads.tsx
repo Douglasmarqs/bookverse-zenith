@@ -11,17 +11,16 @@ import { forgetDeviceBook, formatBytes, useDeviceBooks, type DeviceBook } from "
 import { KIND_LABEL } from "@/lib/importers";
 import { clearFinishedImports, useImportQueue } from "@/lib/import-queue";
 import { setPdfMode, usePdfMode, type PdfMode } from "@/lib/pdf-mode";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/downloads")({
-  head: () => ({
-    meta: [
-      { title: "Downloads e arquivos — BookVerse" },
-      {
-        name: "description",
-        content: "Livros salvos neste aparelho, importações em andamento e como abrir PDFs.",
-      },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Downloads e arquivos",
+      description: "Livros salvos neste aparelho, importações em andamento e como abrir PDFs.",
+      path: "/downloads",
+      noindex: true,
+    }),
   component: DownloadsPage,
 });
 
@@ -177,7 +176,7 @@ function DownloadsPage() {
         <p className="mt-2 text-[12px] leading-snug text-faint">
           {pdfMode === "leitura"
             ? "Modo leitura reflui o texto: muda fonte e tamanho, vira página igual a um EPUB."
-            : "Página original mostra o PDF como foi feito — ideal para apostilas com tabelas e figuras."}
+            : "Página original mostra o PDF como foi feito, ideal para apostilas com tabelas e figuras."}
         </p>
       </section>
 

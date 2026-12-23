@@ -28,6 +28,14 @@ import { Lumi, LumiFace } from "@/components/brand/lumi";
 import { humanize } from "@/lib/chapter-title";
 import type { ReaderSettings, ReaderTheme, TurnStyle } from "@/lib/reader-store";
 import { backdropClose } from "@/lib/backdrop";
+import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
+import {
+  SHEET_SPRING_EASE,
+  decideSheetRelease,
+  releaseVelocity,
+  rubberBand,
+  type DragSample,
+} from "@/lib/sheet-drag";
 
 type Chrome = {
   card: string;
@@ -141,6 +149,8 @@ export function ReaderPullSheet({
   /** Fully open and resting. */
   const [settled, setSettled] = useState(false);
   const reduce = useReducedMotion();
+  // With the keyboard up (asking Lumi), the sheet sits on top of it.
+  const kb = useKeyboardInset(open);
   const [text, setText] = useState("");
   const [hint, setHint] = useState(false);
 
@@ -210,7 +220,7 @@ export function ReaderPullSheet({
     }
   }
 
-  function settleOpen(velocity = 0) {
+  function settleOpen(velocity = 0, springBack = false) {
     setShown(true);
     setArmed(false);
     void animate(
@@ -218,7 +228,10 @@ export function ReaderPullSheet({
       0,
       reduce
         ? { duration: 0.15 }
-        : { type: "spring", stiffness: 300, damping: 27, mass: 0.95, velocity },
+        : springBack
+          ? // A short pull down: back up with the design system's spring curve.
+            { duration: 0.42, ease: [...SHEET_SPRING_EASE] }
+          : { type: "spring", stiffness: 300, damping: 27, mass: 0.95, velocity },
     ).then(() => setSettled(true));
   }
   function close(velocity = 0) {
@@ -264,6 +277,7 @@ export function ReaderPullSheet({
   function track(from: "handle" | "sheet", e: React.PointerEvent) {
     const now = performance.now();
     pull.current = { from, startY: e.clientY, lastY: e.clientY, lastT: now, v: 0, moved: false };
+    const samples: DragSample[] = [{ y: e.clientY, t: now }];
     const H = () => heightRef.current;
     const move = (ev: PointerEvent) => {
       const g = pull.current;
@@ -272,12 +286,14 @@ export function ReaderPullSheet({
       g.v = (ev.clientY - g.lastY) / Math.max(1, t - g.lastT); // px/ms, + = down
       g.lastY = ev.clientY;
       g.lastT = t;
+      samples.push({ y: ev.clientY, t });
+      if (samples.length > 12) samples.shift();
       const dy = ev.clientY - g.startY;
       if (Math.abs(dy) > 6) g.moved = true;
       // Handle: the sheet rises with the finger. Sheet: it follows down.
       const base = g.from === "handle" ? H() + dy : dy;
       // Past the top it resists like a rubber band.
-      y.set(base >= 0 ? base : -Math.sqrt(-base) * 2.2);
+      y.set(rubberBand(base));
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -286,14 +302,17 @@ export function ReaderPullSheet({
       const g = pull.current;
       pull.current = null;
       if (!g) return;
-      const vel = g.v * 1000; // px/s
+      const v = releaseVelocity(samples, performance.now()); // px/ms, + = down
+      const vel = v * 1000; // px/s
       if (g.from === "handle") {
         const pulled = (H() - y.get()) / H();
-        if (!g.moved || pulled > 0.28 || g.v < -0.45) settleOpen(vel);
+        if (!g.moved || pulled > 0.28 || v < -0.45) settleOpen(vel);
         else close(vel);
       } else {
-        if (y.get() > 110 || g.v > 0.5) close(vel);
-        else settleOpen(vel);
+        // Same rule as every sheet (lib/sheet-drag): far enough or flicked.
+        if (decideSheetRelease({ offset: y.get(), velocity: v, height: H() }) === "close")
+          close(vel);
+        else settleOpen(vel, true);
       }
     };
     window.addEventListener("pointermove", move);
@@ -403,6 +422,7 @@ export function ReaderPullSheet({
             style={{
               y,
               scaleX: sheetScale,
+              ...(kb.inset ? { bottom: kb.inset, maxHeight: Math.max(240, kb.height - 12) } : null),
               background: chrome.card,
               color: chrome.ink,
               fontFamily: "var(--font-sans)",
@@ -508,7 +528,7 @@ export function ReaderPullSheet({
                     placeholder="Pergunte à Lumi sobre o livro…"
                     aria-label="Pergunte à Lumi"
                     enterKeyHint="send"
-                    className="min-w-0 flex-1 bg-transparent py-1.5 text-[14.5px] outline-none"
+                    className="min-w-0 flex-1 bg-transparent py-1.5 text-[16px] outline-none"
                     style={{ color: chrome.ink }}
                   />
                   <button
@@ -763,8 +783,7 @@ function WhereCard({ where, chrome, accent }: { where: Where; chrome: Chrome; ac
               strokeDasharray={C}
               strokeDashoffset={C * (1 - value)}
               style={{
-                transition:
-                  scrub === null ? "stroke-dashoffset 600ms cubic-bezier(.16,1,.3,1)" : "none",
+                transition: scrub === null ? "stroke-dashoffset 600ms var(--ease-out)" : "none",
               }}
             />
           </svg>

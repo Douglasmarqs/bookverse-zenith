@@ -26,6 +26,7 @@ import {
 import { setAmbient, stopAmbient } from "@/lib/ambient-sound";
 import { loadSettings, saveSettings, type AmbientSound } from "@/lib/reader-store";
 import { backdropClose } from "@/lib/backdrop";
+import { useSheetDrag } from "@/hooks/use-sheet-drag";
 
 const SOUNDS: { value: AmbientSound; label: string; icon: typeof CloudRain }[] = [
   { value: "off", label: "Silêncio", icon: Volume2 },
@@ -55,6 +56,7 @@ export function PdfPullSheet({
   const [open, setOpen] = useState(false);
   const [ambient, setAmbientState] = useState<AmbientSound>("off");
   const drag = useRef<number | null>(null);
+  const sheet = useSheetDrag(() => setOpen(false));
 
   useEffect(() => {
     setAmbientState(loadSettings().ambient ?? "off");
@@ -114,31 +116,29 @@ export function PdfPullSheet({
               {...backdropClose(() => setOpen(false))}
             />
             <motion.div
+              ref={sheet.sheetRef}
               role="dialog"
               aria-label="Ajustes do PDF e Lumi"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", stiffness: 380, damping: 36 }}
-              drag="y"
-              dragConstraints={{ top: 0, bottom: 0 }}
-              dragElastic={{ top: 0, bottom: 0.6 }}
-              onDragEnd={(_, info) => {
-                if (info.offset.y > 90 || info.velocity.y > 500) setOpen(false);
-              }}
-              className="fixed inset-x-0 bottom-0 z-[61] mx-auto max-h-[82dvh] w-full max-w-[520px] overflow-y-auto overscroll-contain rounded-t-[30px] bg-card px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 shadow-2xl"
+              {...sheet.presence}
+              style={{ y: sheet.y }}
+              className="fixed inset-x-0 bottom-0 z-[61] mx-auto max-h-[82dvh] w-full max-w-[520px] overflow-y-auto overscroll-contain rounded-t-[30px] bg-card px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] shadow-2xl"
             >
-              <div className="mx-auto mb-3 h-[5px] w-10 rounded-full bg-foreground/15" />
-              <div className="flex items-center justify-between">
-                <p className="font-display text-xl">Ajustes deste PDF</p>
-                <button
-                  type="button"
-                  aria-label="Fechar"
-                  onClick={() => setOpen(false)}
-                  className="grid h-9 w-9 place-items-center rounded-full bg-surface-2"
-                >
-                  <X className="h-[18px] w-[18px]" />
-                </button>
+              <div
+                {...sheet.handleProps}
+                className="-mx-5 cursor-grab px-5 pt-3 active:cursor-grabbing"
+              >
+                <div className="mx-auto mb-3 h-[5px] w-10 rounded-full bg-foreground/15" />
+                <div className="flex items-center justify-between">
+                  <p className="font-display text-xl">Ajustes deste PDF</p>
+                  <button
+                    type="button"
+                    aria-label="Fechar"
+                    onClick={() => setOpen(false)}
+                    className="grid h-9 w-9 place-items-center rounded-full bg-surface-2"
+                  >
+                    <X className="h-[18px] w-[18px]" />
+                  </button>
+                </div>
               </div>
 
               <div className="mt-3 flex gap-3 rounded-[18px] bg-accent-soft p-3.5">

@@ -3,7 +3,7 @@
  * estrelas, editor da própria resenha (com marcação de spoiler) e lista
  * com curtidas, no estilo Skoob.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Eye, Heart, Loader2, PenLine, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +21,32 @@ import {
 } from "@/lib/reviews";
 import { subscribeUserProfile, type UserProfile } from "@/lib/user-profile";
 import { UserAvatar } from "./user-avatar";
+import { SaveStatus } from "./save-status";
+import { useAutosave } from "@/hooks/use-autosave";
+import { useKeepFocusedVisible } from "@/hooks/use-keyboard-inset";
+import type { SaveState } from "@/lib/save-status";
+
+const DRAFT_PREFIX = "bookverse:review-draft:";
+type ReviewDraft = { rating: number; text: string; spoiler: boolean };
+
+function readReviewDraft(bookId: string): ReviewDraft | null {
+  try {
+    const d = JSON.parse(
+      localStorage.getItem(DRAFT_PREFIX + bookId) ?? "null",
+    ) as ReviewDraft | null;
+    return d && typeof d.text === "string" ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearReviewDraft(bookId: string) {
+  try {
+    localStorage.removeItem(DRAFT_PREFIX + bookId);
+  } catch {
+    /* private mode */
+  }
+}
 
 function Stars({
   value,
@@ -164,26 +190,67 @@ function ReviewEditor({
   const [spoiler, setSpoiler] = useState(own?.spoiler ?? false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [publishState, setPublishState] = useState<SaveState>({ kind: "idle" });
+  const [draftReady, setDraftReady] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Clears the app's bottom bar on phones while typing.
+  useKeepFocusedVisible(rootRef, { bottom: 96 });
 
   // Quando a própria resenha chega pela assinatura, sincroniza o formulário.
+  // Um rascunho guardado neste aparelho (diferente do publicado) volta primeiro.
   useEffect(() => {
-    setRating(own?.rating ?? 0);
-    setText(own?.text ?? "");
-    setSpoiler(own?.spoiler ?? false);
-  }, [own?.rating, own?.text, own?.spoiler]);
+    const d = readReviewDraft(bookId);
+    const published = {
+      rating: own?.rating ?? 0,
+      text: own?.text ?? "",
+      spoiler: own?.spoiler ?? false,
+    };
+    const use = d && d.text.trim() && d.text !== published.text ? d : published;
+    setRating(use.rating);
+    setText(use.text);
+    setSpoiler(use.spoiler);
+    setDraftReady(true);
+  }, [bookId, own?.rating, own?.text, own?.spoiler]);
 
   const editing = open || !own;
+  const draftValue = JSON.stringify({ rating, text, spoiler });
+  const draft = useAutosave({
+    value: draftValue,
+    initial: draftValue,
+    enabled: editing && draftReady,
+    resetKey: own?.text ?? "",
+    delay: 700,
+    save: async (v) => {
+      const d = JSON.parse(v) as ReviewDraft;
+      try {
+        if (d.text.trim() && d.text !== (own?.text ?? ""))
+          localStorage.setItem(DRAFT_PREFIX + bookId, v);
+        else localStorage.removeItem(DRAFT_PREFIX + bookId);
+      } catch {
+        throw new Error("Não foi possível guardar o rascunho neste aparelho.");
+      }
+    },
+  });
+  const status: SaveState = publishState.kind !== "idle" ? publishState : draft.state;
 
   async function handleSave() {
     setSaving(true);
+    setPublishState({ kind: "saving" });
     try {
       const { isNew } = await saveReview(user, profile, bookId, { rating, text, spoiler });
+      await draft.flush().catch(() => {});
+      clearReviewDraft(bookId);
+      setPublishState({ kind: "saved", at: Date.now() });
       toast.success(
         isNew ? `Resenha publicada! Você ganhou +${REVIEW_XP} XP.` : "Resenha atualizada.",
       );
       setOpen(false);
+      setTimeout(() => setPublishState({ kind: "idle" }), 2500);
     } catch (err) {
-      toast.error(describeFirestoreError(err, "Não foi possível publicar sua resenha agora."));
+      setPublishState({
+        kind: "error",
+        message: describeFirestoreError(err, "Não foi possível publicar sua resenha agora."),
+      });
     } finally {
       setSaving(false);
     }
@@ -233,18 +300,22 @@ function ReviewEditor({
   }
 
   return (
-    <div className="rounded-xl border border-border/60 bg-card/40 p-5">
+    <div ref={rootRef} className="rounded-xl border border-border/60 bg-card/40 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-medium">{own ? "Editar sua resenha" : "Escreva sua resenha"}</p>
         <Stars value={rating} onChange={setRating} size="h-5 w-5" />
       </div>
       <textarea
         value={text}
-        onChange={(e) => setText(e.target.value.slice(0, REVIEW_MAX_LENGTH))}
+        onChange={(e) => {
+          setText(e.target.value.slice(0, REVIEW_MAX_LENGTH));
+          if (publishState.kind === "error") setPublishState({ kind: "idle" });
+        }}
         rows={4}
         maxLength={REVIEW_MAX_LENGTH}
+        aria-label="Sua resenha"
         placeholder="O que você achou deste livro? Vale tudo: ritmo, personagens, aquele final…"
-        className="mt-3 w-full resize-y rounded-lg border border-border/60 bg-background/60 p-3 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/60 focus:border-gold/50"
+        className="mt-3 w-full resize-y rounded-lg border border-border/60 bg-background/60 p-3 text-[16px] leading-relaxed outline-none placeholder:text-muted-foreground/60 focus:border-gold/50"
       />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
@@ -260,7 +331,7 @@ function ReviewEditor({
           {text.length}/{REVIEW_MAX_LENGTH}
         </span>
       </div>
-      <div className="mt-4 flex items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           onClick={handleSave}
           disabled={saving}
@@ -271,12 +342,25 @@ function ReviewEditor({
         </button>
         {own && (
           <button
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              clearReviewDraft(bookId);
+              setRating(own.rating);
+              setText(own.text);
+              setSpoiler(own.spoiler ?? false);
+              setPublishState({ kind: "idle" });
+              setOpen(false);
+            }}
             className="rounded-full border border-border/60 px-5 py-2 text-sm hover:border-gold/40 hover:text-gold"
           >
             Cancelar
           </button>
         )}
+        <SaveStatus
+          state={status}
+          where={publishState.kind !== "idle" ? "cloud" : "device"}
+          onRetry={publishState.kind === "error" ? () => void handleSave() : undefined}
+          className="min-w-0 flex-1 basis-40 text-muted-foreground"
+        />
       </div>
     </div>
   );
@@ -345,7 +429,7 @@ function ReviewCard({
             aria-label="Mostrar resenha com spoiler"
           >
             <span className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-background/95 px-4 py-1.5 text-xs font-medium text-gold">
-              <Eye className="h-3.5 w-3.5" /> Contém spoiler — mostrar
+              <Eye className="h-3.5 w-3.5" /> Contém spoiler. Mostrar
             </span>
           </button>
         )}

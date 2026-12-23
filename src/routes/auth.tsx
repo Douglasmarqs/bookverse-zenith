@@ -17,6 +17,7 @@ import { BookArt } from "@/components/book-art";
 import { LogoMark } from "@/components/brand/logo";
 import { fauxBookFor } from "@/lib/faux-books";
 import { useLastBook } from "@/lib/nav";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (
@@ -25,17 +26,14 @@ export const Route = createFileRoute("/auth")({
     redirect: typeof search.redirect === "string" ? search.redirect : undefined,
     ...(search.modo === "criar" ? { modo: "criar" as const } : {}),
   }),
-  head: () => ({
-    meta: [
-      { title: "Entrar — BookVerse" },
-      {
-        name: "description",
-        content:
-          "Entre na sua conta BookVerse para sincronizar sua biblioteca e progresso em qualquer dispositivo.",
-      },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Entrar",
+      description:
+        "Entre na sua conta BookVerse para sincronizar sua biblioteca e progresso em qualquer dispositivo.",
+      path: "/auth",
+      noindex: true,
+    }),
   component: AuthPage,
 });
 
@@ -261,7 +259,7 @@ function AuthPage() {
                       Entre para continuar de onde parou em qualquer aparelho.
                     </>
                   ) : (
-                    "Entre para guardar livros, progresso, metas e sequência — no celular e no computador."
+                    "Entre para guardar livros, progresso, metas e sequência, no celular e no computador."
                   )}
                 </p>
               </motion.div>
@@ -753,7 +751,7 @@ function friendlyError(err: unknown): string {
       "A chave de API do Firebase configurada é inválida.",
     "auth/invalid-api-key": "A chave de API do Firebase configurada é inválida.",
     "auth/configuration-not-found":
-      "A configuração de Authentication não foi encontrada — confirme se o Authentication está ativado no Firebase Console.",
+      "A configuração de Authentication não foi encontrada. Confirme se o Authentication está ativado no Firebase Console.",
     "auth/admin-restricted-operation":
       "Login anônimo/automático está desabilitado no Firebase Console.",
     "auth/too-many-requests": "Muitas tentativas seguidas. Aguarde um momento e tente novamente.",

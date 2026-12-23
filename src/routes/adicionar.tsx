@@ -20,22 +20,20 @@ import { SOURCE_LABEL, type CatalogSource } from "@/lib/catalog";
 import { IMPORT_ACCEPT } from "@/lib/importers";
 import { enqueueFiles, importFromLink, useImportQueue } from "@/lib/import-queue";
 import { takeSharedFiles } from "@/lib/share-target";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/adicionar")({
   validateSearch: (search: Record<string, unknown>): { compartilhado?: string; link?: string } => ({
     compartilhado: typeof search.compartilhado === "string" ? search.compartilhado : undefined,
     link: typeof search.link === "string" ? search.link.slice(0, 2000) : undefined,
   }),
-  head: () => ({
-    meta: [
-      { title: "Adicionar livros — BookVerse" },
-      {
-        name: "description",
-        content:
-          "Importe EPUB, PDF, MOBI, AZW3, FB2, CBZ e TXT, cole um link ou baixe clássicos grátis.",
-      },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Adicionar livros",
+      description:
+        "Importe EPUB, PDF, MOBI, AZW3, FB2, CBZ e TXT, cole o link de um livro ou baixe clássicos grátis para ler no BookVerse.",
+      path: "/adicionar",
+    }),
   component: AdicionarPage,
 });
 
@@ -256,7 +254,7 @@ function AdicionarPage() {
                             No celular, toque em{" "}
                             <b className="text-foreground">Escolher arquivos</b> e abra o Drive, o
                             Dropbox ou o OneDrive na lista de locais. No computador, use a pasta
-                            sincronizada — ou cole o link de compartilhamento acima.
+                            sincronizada ou cole o link de compartilhamento acima.
                           </p>
                           <button
                             type="button"
@@ -289,7 +287,7 @@ function AdicionarPage() {
                           <p>
                             Pronto para usar: em qualquer app, toque em{" "}
                             <b className="text-foreground">Compartilhar</b> num EPUB ou PDF e
-                            escolha o <b className="text-foreground">BookVerse</b> — o livro chega
+                            escolha o <b className="text-foreground">BookVerse</b> e o livro chega
                             aqui sozinho.
                           </p>
                         ) : (

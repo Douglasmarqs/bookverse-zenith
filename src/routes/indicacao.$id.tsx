@@ -23,9 +23,16 @@ import {
   type Share as ShareDoc,
   type ShareComment,
 } from "@/lib/shares";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/indicacao/$id")({
-  head: () => ({ meta: [{ title: "Indicação — BookVerse" }] }),
+  head: () =>
+    pageHead({
+      name: "Indicação",
+      description: "Uma indicação de livro feita para você no BookVerse.",
+      path: "/indicacoes",
+      noindex: true,
+    }),
   component: GuardedSharePage,
 });
 
@@ -304,7 +311,7 @@ function SharePage({ user, id }: { user: User; id: string }) {
           ))}
         </div>
         {others.length === 0
-          ? "Só você por enquanto — convide alguém pelo link."
+          ? "Só você por enquanto. Convide alguém pelo link."
           : `${share.participants.length} na conversa`}
       </div>
 

@@ -25,6 +25,9 @@ import { toast } from "sonner";
 
 import { BookArt } from "@/components/book-art";
 import { Lumi } from "@/components/brand/lumi";
+import { CountUp, FillBar } from "@/components/motion/count-up";
+import { useCountUp } from "@/hooks/use-count-up";
+import { useStaggerOnce } from "@/hooks/use-stagger-once";
 import { TopBar } from "@/components/shell/top-bar";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
@@ -46,26 +49,17 @@ import { slugFor, subscribeLibrary, type LibraryEntry } from "@/lib/library";
 import { getLocalOnboarding, loadOnboarding, saveOnboarding } from "@/lib/onboarding";
 import { dayKey, useRitual } from "@/lib/ritual";
 import { subscribeUserProfile, type UserProfile } from "@/lib/user-profile";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/metas")({
-  head: () => ({
-    meta: [
-      { title: "Metas e hábitos de leitura — BookVerse" },
-      {
-        name: "description",
-        content:
-          "Defina sua meta anual de livros, acompanhe sua sequência de dias lendo e veja o ritmo necessário para bater o desafio.",
-      },
-      { property: "og:title", content: "Metas e hábitos de leitura — BookVerse" },
-      {
-        property: "og:description",
-        content: "Meta anual, sequência de leitura e progresso das suas estantes.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Metas e hábitos de leitura",
+      description:
+        "Defina sua meta anual de livros, acompanhe sua sequência de dias lendo e veja o ritmo necessário para bater o desafio.",
+      path: "/metas",
+      noindex: true,
+    }),
   component: GuardedMetasPage,
 });
 
@@ -96,7 +90,7 @@ const CAT: Record<AchievementCategory, { icon: typeof Flame; bg: string; fg: str
 
 function ambition(n: number): { label: string; line: string } {
   if (n <= 4) return { label: "Sem pressa", line: "Um livro por estação. Leitura sem culpa." };
-  if (n <= 8) return { label: "Leve", line: "Cabe em qualquer rotina — até nas corridas." };
+  if (n <= 8) return { label: "Leve", line: "Cabe em qualquer rotina, até nas corridas." };
   if (n <= 15) return { label: "Constante", line: "Um por mês: o ritmo dos leitores de verdade." };
   if (n <= 30) return { label: "Ambiciosa", line: "Dois por mês. Você vai virar referência." };
   if (n <= 55) return { label: "Um por semana", line: "Nível clube do livro. Respeito." };
@@ -122,33 +116,11 @@ function GuardedMetasPage() {
   return waited ? <div className="page-enter">{page}</div> : page;
 }
 
-/** Counts up to `value` once it is on screen. */
-function useCountUp(value: number, ms = 900) {
-  const reduce = useReducedMotion();
-  const [n, setN] = useState(reduce ? value : 0);
-  const from = useRef(0);
-  useEffect(() => {
-    if (reduce) return setN(value);
-    const start = performance.now();
-    const a = from.current;
-    let raf = 0;
-    const step = (t: number) => {
-      const k = Math.min(1, (t - start) / ms);
-      const eased = 1 - Math.pow(1 - k, 3);
-      setN(Math.round(a + (value - a) * eased));
-      if (k < 1) raf = requestAnimationFrame(step);
-      else from.current = value;
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [value, ms, reduce]);
-  return n;
-}
-
 function MetasPage({ uid }: { uid: string }) {
   const reduce = useReducedMotion();
   const year = currentYear();
   const [entries, setEntries] = useState<LibraryEntry[]>([]);
+  const [libReady, setLibReady] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [goal, setGoal] = useState<ReadingGoal | null | undefined>(undefined);
   const [draft, setDraft] = useState(12);
@@ -156,9 +128,30 @@ function MetasPage({ uid }: { uid: string }) {
   const ritual = useRitual(uid);
   const [daily, setDaily] = useState<number>(() => getLocalOnboarding(uid)?.dailyMinutes ?? 20);
 
-  useEffect(() => subscribeLibrary(uid, setEntries), [uid]);
+  useEffect(
+    () =>
+      subscribeLibrary(uid, (list) => {
+        setEntries(list);
+        setLibReady(true);
+      }),
+    [uid],
+  );
+  const editorRef = useRef<HTMLElement>(null);
   useEffect(() => subscribeUserProfile(uid, setProfile), [uid]);
-  useEffect(() => subscribeReadingGoal(uid, year, setGoal), [uid, year]);
+  useEffect(() => {
+    // A cached "no goal" can arrive a moment before the saved one: wait a
+    // beat before showing the empty state, so it never flashes.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsub = subscribeReadingGoal(uid, year, (g) => {
+      clearTimeout(timer);
+      if (g) setGoal(g);
+      else timer = setTimeout(() => setGoal(null), 700);
+    });
+    return () => {
+      clearTimeout(timer);
+      unsub();
+    };
+  }, [uid, year]);
   useEffect(() => {
     if (goal) setDraft(goal.books);
   }, [goal]);
@@ -169,7 +162,9 @@ function MetasPage({ uid }: { uid: string }) {
     [entries, target, year],
   );
   const dirty = draft !== target || goal === null;
-  const done = useCountUp(progress.completed);
+  // Counts once the library and the goal are in, never again on a save.
+  const done = useCountUp(progress.completed, { ready: libReady && goal !== undefined });
+  const stagger = useStaggerOnce("metas", libReady);
 
   const stats: AchievementStats = useMemo(
     () => ({
@@ -197,7 +192,7 @@ function MetasPage({ uid }: { uid: string }) {
         ? { tone: LIME, text: `${progress.delta} à frente do ritmo` }
         : progress.delta === 0
           ? { tone: "#ffffff", text: "Exatamente no ritmo" }
-          : { tone: "#ffb37a", text: `${-progress.delta} atrás — dá pra virar` };
+          : { tone: "#ffb37a", text: `${-progress.delta} atrás, dá pra virar` };
 
   async function handleSave() {
     setSaving(true);
@@ -288,31 +283,62 @@ function MetasPage({ uid }: { uid: string }) {
           <YearRing byMonth={progress.byMonth} target={target} reduce={!!reduce}>
             <p className="num font-display text-[56px] leading-none tracking-[-0.04em]">
               {done}
-              <span className="text-[26px] text-white/45">/{target}</span>
+              {goal !== null && <span className="text-[26px] text-white/45">/{target}</span>}
             </p>
-            <p className="mt-1.5 text-[13px] text-white/60">livros em {year}</p>
+            <p className="mt-1.5 text-[13px] text-white/60">
+              {goal === null
+                ? `${done === 1 ? "livro lido" : "livros lidos"} em ${year}`
+                : `livros em ${year}`}
+            </p>
           </YearRing>
 
-          <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-[13px] font-semibold"
-              style={{ color: status.tone }}
+          {goal === null ? (
+            <div className="mt-1 text-center">
+              <p className="mx-auto max-w-[19rem] text-[14px] leading-snug text-white/75">
+                Você ainda não tem uma meta para {year}. Escolha quantos livros quer ler e a estante
+                abre uma vaga para cada um.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  editorRef.current?.scrollIntoView({
+                    behavior: reduce ? "auto" : "smooth",
+                    block: "center",
+                  });
+                }}
+                className="press mt-3 inline-flex h-11 items-center gap-1.5 rounded-full bg-white/12 px-5 text-[14px] font-semibold text-white"
+              >
+                Escolher minha meta
+              </button>
+            </div>
+          ) : (
+            <div
+              className={`mt-1 flex flex-wrap items-center justify-center gap-2 ${
+                goal === undefined ? "invisible" : ""
+              }`}
             >
-              <TrendingUp className="h-4 w-4" /> {status.text}
-            </span>
-            {progress.daysPerBook && (
-              <span className="rounded-full bg-white/10 px-3.5 py-1.5 text-[13px] text-white/75">
-                1 livro a cada {progress.daysPerBook} {progress.daysPerBook === 1 ? "dia" : "dias"}
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-[13px] font-semibold"
+                style={{ color: status.tone }}
+              >
+                <TrendingUp className="h-4 w-4" /> {status.text}
               </span>
-            )}
-          </div>
+              {progress.daysPerBook && (
+                <span className="rounded-full bg-white/10 px-3.5 py-1.5 text-[13px] text-white/75">
+                  1 livro a cada {progress.daysPerBook}{" "}
+                  {progress.daysPerBook === 1 ? "dia" : "dias"}
+                </span>
+              )}
+            </div>
+          )}
         </motion.section>
 
         <div>
           {/* ── Goal editor ──────────────────────────────────────────── */}
           <motion.section
+            ref={editorRef}
             {...rise(0.06)}
-            className="surface-card mx-4 mt-4 rounded-[28px] p-5 lg:mx-0 lg:mt-0"
+            className="surface-card mx-4 mt-4 scroll-mt-24 rounded-[28px] p-5 lg:mx-0 lg:mt-0"
           >
             <div className="flex items-center justify-between">
               <p className="text-[17px] font-bold tracking-[-0.01em]">Sua meta</p>
@@ -369,7 +395,7 @@ function MetasPage({ uid }: { uid: string }) {
                   type="button"
                   onClick={() => setDraft(n)}
                   aria-pressed={draft === n}
-                  className={`press num h-9 rounded-full px-3.5 text-[13.5px] font-semibold ${
+                  className={`press tap-44 num h-9 rounded-full px-3.5 text-[13.5px] font-semibold ${
                     draft === n ? "bg-foreground text-background" : "bg-surface-2"
                   }`}
                 >
@@ -413,7 +439,7 @@ function MetasPage({ uid }: { uid: string }) {
               <span className="font-semibold text-foreground">
                 {progress.projected} {progress.projected === 1 ? "livro" : "livros"}
               </span>
-              {progress.projected >= target ? " — acima da meta." : "."}
+              {progress.projected >= target ? ", acima da meta." : "."}
             </p>
             <PaceChart byMonth={progress.byMonth} target={target} />
           </motion.section>
@@ -437,18 +463,9 @@ function MetasPage({ uid }: { uid: string }) {
               search={b.readerId ? undefined : { title: b.title, author: b.author }}
               className="press w-[92px] shrink-0 snap-start"
             >
-              <motion.div
-                initial={reduce ? false : { opacity: 0, y: 18, rotate: -4 }}
-                animate={{ opacity: 1, y: 0, rotate: 0 }}
-                transition={{
-                  delay: 0.15 + Math.min(i, 10) * 0.05,
-                  type: "spring",
-                  stiffness: 260,
-                  damping: 22,
-                }}
-              >
+              <div {...stagger(i)}>
                 <BookArt title={b.title} author={b.author} cover={b.cover} />
-              </motion.div>
+              </div>
               <p className="mt-1.5 line-clamp-1 text-[12px] font-semibold">{b.title}</p>
               <p className="num text-[11px] text-faint">
                 {b.completedAt ? MONTHS_SHORT[new Date(b.completedAt).getMonth()] : "lido"}
@@ -480,7 +497,7 @@ function MetasPage({ uid }: { uid: string }) {
         </div>
         {progress.completed === 0 && (
           <p className="mx-[22px] mt-1 text-[13px] text-muted-foreground">
-            Cada livro que você terminar ocupa uma vaga. Marque como “Concluído” na Biblioteca — ou
+            Cada livro que você terminar ocupa uma vaga. Marque como “Concluído” na Biblioteca ou
             termine pelo leitor.
           </p>
         )}
@@ -498,14 +515,14 @@ function MetasPage({ uid }: { uid: string }) {
                 Hoje
               </p>
               <p className="num font-display text-[30px] leading-tight tracking-[-0.03em]">
-                {Math.floor(today)}
+                <CountUp value={Math.floor(today)} />
                 <span className="text-[18px] text-muted-foreground"> / {daily} min</span>
               </p>
               <p className="text-[13px] text-muted-foreground">
                 {todayPct >= 1
                   ? "Meta diária cumprida. ✨"
                   : today > 0
-                    ? `Faltam ${Math.ceil(daily - today)} min — um capítulo curto resolve.`
+                    ? `Faltam ${Math.ceil(daily - today)} min: um capítulo curto resolve.`
                     : "Abra um livro: até 2 páginas mantêm a sequência."}
               </p>
             </div>
@@ -543,7 +560,7 @@ function MetasPage({ uid }: { uid: string }) {
                 type="button"
                 onClick={() => void changeDaily(m)}
                 aria-pressed={daily === m}
-                className={`press num h-9 flex-1 rounded-full text-[13px] font-semibold ${
+                className={`press tap-44 num h-9 flex-1 rounded-full text-[13px] font-semibold ${
                   daily === m ? "bg-foreground text-background" : "bg-surface-2"
                 }`}
               >
@@ -564,7 +581,7 @@ function MetasPage({ uid }: { uid: string }) {
                 Sequência
               </p>
               <p className="num font-display text-[44px] leading-none tracking-[-0.04em]">
-                {streak}
+                <CountUp value={streak} ready={profile !== null} />
                 <span className="ml-1.5 text-[18px] text-muted-foreground">
                   {streak === 1 ? "dia" : "dias"}
                 </span>
@@ -591,7 +608,7 @@ function MetasPage({ uid }: { uid: string }) {
               ? "Leia hoje para acender a chama."
               : streak >= record
                 ? `Recorde pessoal! Cada dia agora é história.`
-                : `Recorde: ${record} dias — faltam ${record - streak + 1} para superar.`}
+                : `Recorde: ${record} dias. Faltam ${record - streak + 1} para superar.`}
           </p>
           {ritual.todayMinutes === 0 && streak > 0 && (
             <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-[12.5px] font-semibold text-gold">
@@ -606,7 +623,7 @@ function MetasPage({ uid }: { uid: string }) {
         <motion.section {...rise(0.26)} className="mt-7">
           <div className="mx-[22px] mb-3 flex items-baseline justify-between">
             <h2 className="text-[22px]">Quase lá</h2>
-            <Link to="/desafios" className="text-[13.5px] font-semibold text-gold">
+            <Link to="/desafios" className="tap-44 text-[13.5px] font-semibold text-gold">
               Todas as conquistas
             </Link>
           </div>
@@ -634,15 +651,12 @@ function MetasPage({ uid }: { uid: string }) {
                       </span>
                     </div>
                     <p className="truncate text-[12.5px] text-muted-foreground">{a.description}</p>
-                    <div className="mt-2 h-[5px] overflow-hidden rounded-full bg-surface-2">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${Math.max(4, Math.round(p * 100))}%` }}
-                        transition={{ duration: 0.9, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
-                        className="h-full rounded-full"
-                        style={{ background: c.fg }}
-                      />
-                    </div>
+                    <FillBar
+                      ratio={p}
+                      min={0.04}
+                      className="mt-2 h-[5px] rounded-full bg-surface-2"
+                      fillStyle={{ background: c.fg }}
+                    />
                   </div>
                 </div>
               );
@@ -655,9 +669,9 @@ function MetasPage({ uid }: { uid: string }) {
         <Lumi pose="idle" size={52} shadow={false} />
         <p className="text-[13.5px] leading-snug text-muted-foreground">
           {progress.remaining === 0
-            ? "Meta batida. Quer subir a régua? Aumente a meta — eu guardo as vagas novas na estante."
+            ? "Meta batida. Quer subir a régua? Aumente a meta e eu guardo as vagas novas na estante."
             : progress.delta < 0
-              ? `Um conto ou uma novela curta conta como livro. Experimente “O Alienista” — dá pra terminar em uma tarde.`
+              ? `Um conto ou uma novela curta conta como livro. Experimente “O Alienista”: dá pra terminar em uma tarde.`
               : `Você está indo muito bem. Mantenha ${daily} minutos por dia e a meta vem sozinha.`}
         </p>
       </div>
@@ -719,7 +733,7 @@ function YearRing({
                   strokeLinecap="round"
                   strokeDasharray={`${drawn ? seg * fill : 0.01} ${c}`}
                   style={{
-                    transition: "stroke-dasharray 900ms cubic-bezier(.16,1,.3,1)",
+                    transition: "stroke-dasharray 900ms var(--ease-out)",
                     transitionDelay: `${150 + i * 60}ms`,
                   }}
                 />
@@ -853,10 +867,18 @@ function MiniRing({
   color: string;
   children?: React.ReactNode;
 }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const shown = useCountUp(Math.max(0, Math.min(1, value)), {
+    decimals: 4,
+    duration: 1000,
+    delay: 150,
+    target: ref,
+  });
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   return (
     <span
+      ref={ref}
       className="relative grid shrink-0 place-items-center"
       style={{ width: size, height: size }}
     >
@@ -877,8 +899,7 @@ function MiniRing({
           stroke={color}
           strokeWidth={stroke}
           strokeLinecap="round"
-          strokeDasharray={`${Math.max(0.001, value) * c} ${c}`}
-          style={{ transition: "stroke-dasharray 700ms cubic-bezier(.16,1,.3,1)" }}
+          strokeDasharray={`${Math.max(0.001, shown) * c} ${c}`}
         />
       </svg>
       <span className="relative">{children}</span>

@@ -6,6 +6,7 @@ import {
   Camera,
   ChevronDown,
   ChevronRight,
+  Download,
   Eye,
   EyeOff,
   FileText,
@@ -27,6 +28,7 @@ import type { User } from "firebase/auth";
 
 import { AmbiencePicker } from "@/components/ambience-picker";
 import { LumiMascot } from "@/components/lumi-mascot";
+import { HoldButton } from "@/components/ui/hold-button";
 import { ReminderPanel, useReminderLabel } from "@/components/settings/reminder-panel";
 import { TopBar } from "@/components/shell/top-bar";
 import { UserAvatar } from "@/components/user-avatar";
@@ -41,15 +43,16 @@ import {
   updateProfileFields,
   type UserProfile,
 } from "@/lib/user-profile";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/ajustes")({
-  head: () => ({
-    meta: [
-      { title: "Ajustes — BookVerse" },
-      { name: "description", content: "Perfil, aparência, lembretes e segurança da conta." },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  head: () =>
+    pageHead({
+      name: "Ajustes",
+      description: "Perfil, aparência, lembretes e segurança da conta.",
+      path: "/ajustes",
+      noindex: true,
+    }),
   component: GuardedAjustesPage,
 });
 
@@ -94,7 +97,7 @@ function AjustesPage({ user }: { user: User }) {
   const [showPasswords, setShowPasswords] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
 
-  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [exporting, setExporting] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -218,22 +221,44 @@ function AjustesPage({ user }: { user: User }) {
     }
   }
 
+  async function handleExportData() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { buildDataExport, collectUserData, exportFileName, saveJsonFile } =
+        await import("@/lib/data-export");
+      const data = buildDataExport(await collectUserData(user));
+      saveJsonFile(data, exportFileName());
+      toast.success("Arquivo com seus dados baixado.");
+    } catch (err) {
+      toast.error(describeFirestoreError(err, "Não foi possível reunir seus dados agora."));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function handleDeleteAccount() {
-    if (deleteConfirmText.trim().toUpperCase() !== "EXCLUIR") {
-      toast.error('Digite "EXCLUIR" para confirmar.');
+    if (provider === "password" && !deletePassword) {
+      toast.error("Digite sua senha para confirmar.");
       return;
     }
     setDeleting(true);
     try {
-      await deleteUserData(user.uid);
-      const { deleteAccount } = await import("@/lib/firebase-account");
-      await deleteAccount(provider === "password" ? deletePassword : undefined);
+      // Who it is first (password or Google), then the data, then the account:
+      // a wrong password no longer leaves an emptied account behind.
+      const { deleteAccountSafely } = await import("@/lib/firebase-account");
+      await deleteAccountSafely(
+        () => deleteUserData(user.uid),
+        provider === "password" ? deletePassword : undefined,
+      );
       toast.success("Conta excluída.");
       navigate({ to: "/", replace: true });
     } catch (err) {
       const code = (err as { code?: string })?.code ?? "";
       if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
         toast.error("Senha incorreta.");
+      } else if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+        toast.error("A confirmação com o Google foi fechada. Nada foi apagado.");
       } else {
         toast.error(describeFirestoreError(err, "Não foi possível excluir a conta agora."));
       }
@@ -367,7 +392,7 @@ function AjustesPage({ user }: { user: User }) {
         <Expand open={open === "senha"}>
           {provider === "google.com" ? (
             <p className="pb-4 pt-1 text-[13.5px] leading-relaxed text-muted-foreground">
-              Você entra com sua conta Google — a senha é gerenciada diretamente pelo Google.
+              Você entra com sua conta Google; a senha é gerenciada diretamente pelo Google.
             </p>
           ) : (
             <form onSubmit={handleChangePassword} className="grid gap-2.5 pb-4 pt-1">
@@ -411,6 +436,16 @@ function AjustesPage({ user }: { user: User }) {
             </form>
           )}
         </Expand>
+        <Row
+          icon={Download}
+          tint="var(--mint)"
+          label="Baixar meus dados"
+          hint={exporting ? "Reunindo seus dados" : "Um arquivo com tudo da sua conta"}
+          open={false}
+          chevron={false}
+          busy={exporting}
+          onClick={() => void handleExportData()}
+        />
       </Group>
 
       <Group title="Aparência">
@@ -500,10 +535,27 @@ function AjustesPage({ user }: { user: User }) {
             animate={{ opacity: 1, y: 0 }}
             className="space-y-3 rounded-[22px] border border-destructive/30 bg-destructive/5 p-4"
           >
-            <p className="text-[13.5px] leading-relaxed text-muted-foreground">
-              Isso remove para sempre seu perfil, biblioteca e progresso de leitura. Não dá para
-              desfazer.
+            <p
+              id="delete-account-what"
+              className="text-[13.5px] leading-relaxed text-muted-foreground"
+            >
+              Isso apaga para sempre seu perfil, biblioteca, progresso, destaques, diário, metas,
+              conversas com a Lumi, arquivos importados, resenhas e o que você publicou na
+              comunidade. Não dá para desfazer.
             </p>
+            <button
+              type="button"
+              onClick={() => void handleExportData()}
+              disabled={exporting || deleting}
+              className="inline-flex min-h-11 items-center gap-1.5 text-[13.5px] font-semibold text-foreground underline underline-offset-4 disabled:opacity-60"
+            >
+              {exporting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              Baixar meus dados antes
+            </button>
             {provider === "password" && (
               <PasswordInput
                 placeholder="Confirme sua senha"
@@ -511,39 +563,34 @@ function AjustesPage({ user }: { user: User }) {
                 onChange={setDeletePassword}
                 visible={showPasswords}
                 autoComplete="current-password"
+                label="Senha atual, para confirmar a exclusão"
               />
             )}
-            <Field label="Digite EXCLUIR para confirmar">
-              <input
-                value={deleteConfirmText}
-                onChange={(e) => setDeleteConfirmText(e.target.value)}
-                autoCapitalize="characters"
-                className={`${INPUT} border-destructive/40`}
-              />
-            </Field>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setDeleteOpen(false);
-                  setDeleteConfirmText("");
-                  setDeletePassword("");
-                }}
-                disabled={deleting}
-                className="h-11 rounded-full bg-surface-2 text-[14px] font-semibold"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteAccount}
-                disabled={deleting}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-destructive text-[14px] font-semibold text-white disabled:opacity-60"
-              >
-                {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
-                Excluir
-              </button>
-            </div>
+            {provider === "google.com" && (
+              <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+                O Google vai pedir para confirmar que é você.
+              </p>
+            )}
+            <HoldButton
+              onConfirm={handleDeleteAccount}
+              durationMs={1800}
+              disabled={deleting}
+              busyLabel="Excluindo…"
+              hint="Soltar antes do fim cancela. Depois de excluída, a conta não volta."
+            >
+              Segure para excluir a conta
+            </HoldButton>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteOpen(false);
+                setDeletePassword("");
+              }}
+              disabled={deleting}
+              className="h-11 w-full rounded-full bg-surface-2 text-[14px] font-semibold"
+            >
+              Cancelar
+            </button>
           </motion.div>
         )}
       </div>
@@ -612,6 +659,7 @@ function Row({
   open,
   onClick,
   chevron = true,
+  busy,
   ...body
 }: {
   icon: typeof BellRing;
@@ -622,15 +670,19 @@ function Row({
   open: boolean;
   onClick: () => void;
   chevron?: boolean;
+  busy?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-expanded={open}
+      aria-expanded={chevron ? open : undefined}
+      aria-busy={busy || undefined}
+      disabled={busy}
       className="press flex w-full items-center gap-3.5 border-b border-border py-3 last:border-b-0"
     >
       <RowBody {...body} />
+      {busy && <Loader2 className="h-[18px] w-[18px] shrink-0 animate-spin text-faint" />}
       {chevron && (
         <ChevronDown
           className={`h-[18px] w-[18px] shrink-0 text-faint transition-transform duration-300 ${open ? "rotate-180" : ""}`}
@@ -688,15 +740,18 @@ function PasswordInput({
   visible,
   placeholder,
   autoComplete,
+  label,
 }: {
   value: string;
   onChange: (v: string) => void;
   visible: boolean;
   placeholder: string;
   autoComplete?: string;
+  label?: string;
 }) {
   return (
     <input
+      aria-label={label ?? placeholder}
       type={visible ? "text" : "password"}
       value={value}
       onChange={(e) => onChange(e.target.value)}

@@ -210,6 +210,23 @@ export async function removeHighlight(
   );
 }
 
+/** "Desfazer" after removing: puts the same highlight (id, note) back. */
+export async function restoreHighlight(
+  uid: string,
+  bookId: string,
+  highlight: Highlight,
+): Promise<void> {
+  const r = ref(uid, bookId);
+  if (!r) throw new Error("O login não está disponível neste ambiente agora.");
+  const current = await readCurrent(uid, bookId);
+  if (current.highlights.some((h) => h.id === highlight.id)) return;
+  await withDeadline(
+    setDoc(r, { highlights: [...current.highlights, highlight] }, { merge: true }),
+    WRITE_TIMEOUT_MS,
+    "Não foi possível desfazer agora. Tente novamente.",
+  );
+}
+
 export async function addBookmark(
   uid: string,
   bookId: string,

@@ -112,27 +112,20 @@ export interface BookSearchResult {
 // Direct-fetch fallback (used only if the Cloud Function path is unavailable)
 // ---------------------------------------------------------------------------
 
+/**
+ * Single-title lookup through our own server (/api/books/meta) instead of
+ * calling googleapis.com from the browser: the browser call ran into
+ * Google's shared keyless quota (429), which always shows up as a red
+ * error in the console. The server answers `{ meta: null }` instead and
+ * the CDN caches good answers.
+ */
 async function directFetchMeta(title: string, author?: string): Promise<BookMeta | null> {
-  const q = author ? `intitle:${title} inauthor:${author}` : `intitle:${title}`;
-  const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(
-    q,
-  )}&maxResults=1&printType=books`;
-  const res = await fetchWithTimeout(url, 8000);
-  if (!res.ok) throw new Error(`Google Books ${res.status}`);
-  const data = (await res.json()) as { items?: GoogleVolumeItem[] };
-  const info = data.items?.[0]?.volumeInfo;
-  return info
-    ? {
-        title: info.title ?? title,
-        author: info.authors?.join(", ") ?? author ?? "",
-        cover: info.imageLinks?.thumbnail ? upgradeCoverUrl(info.imageLinks.thumbnail) : null,
-        description: info.description,
-        previewLink: info.previewLink,
-        averageRating: info.averageRating,
-        ratingsCount: info.ratingsCount,
-        categories: info.categories,
-      }
-    : null;
+  const params = new URLSearchParams({ title, ...(author ? { author } : {}) });
+  const res = await fetchWithTimeout(`/api/books/meta?${params}`, 9000);
+  if (!res.ok) throw new Error(`books/meta ${res.status}`);
+  const data = (await res.json()) as { meta: BookMeta | null; unavailable?: boolean };
+  if (data.unavailable) throw new Error("Google Books unavailable");
+  return data.meta;
 }
 
 interface GoogleVolumeInfo {
@@ -231,10 +224,10 @@ async function resolveBookMeta(
       resolved = true;
     } catch (err) {
       fnBreaker.trip();
-      console.warn(
-        "[google-books] cloud function lookup failed, falling back to direct fetch",
-        err,
-      );
+      // An expected fallback (Functions not deployed or blocked): keep the
+      // console clean in production.
+      if (import.meta.env.DEV)
+        console.warn("[google-books] cloud function lookup failed, using /api/books/meta", err);
     }
   }
 
@@ -243,7 +236,7 @@ async function resolveBookMeta(
       meta = await directFetchMeta(title, author);
     } catch (err) {
       googleBreaker.trip();
-      console.warn("[google-books] direct lookup failed", err);
+      if (import.meta.env.DEV) console.warn("[google-books] meta lookup failed", err);
       meta = null;
     }
   }

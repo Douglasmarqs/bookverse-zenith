@@ -207,7 +207,7 @@ function parseChapters(text: string): Chapter[] {
       // and push that text into the body instead of the title.
       const trailingIsTitle = trailing.length > 0 && trailing.length <= 60;
       current = {
-        title: trailingIsTitle ? `${marker} ${number} — ${trailing}` : `${marker} ${number}`,
+        title: trailingIsTitle ? `${marker} ${number}: ${trailing}` : `${marker} ${number}`,
         lines: trailingIsTitle ? [] : trailing ? [trailing] : [],
       };
       blocks.push(current);

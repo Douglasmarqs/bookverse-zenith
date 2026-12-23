@@ -28,13 +28,18 @@ import { markStarted, OFFLINE_UID } from "@/lib/nav";
 import { saveOnboarding, type ReadingMoment } from "@/lib/onboarding";
 import { enablePushReminder } from "@/lib/push";
 import { requestNotificationPermission } from "@/lib/reading-reminder";
+import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/bem-vindo")({
   validateSearch: (search: Record<string, unknown>): { redirect?: string } =>
     typeof search.redirect === "string" ? { redirect: search.redirect } : {},
-  head: () => ({
-    meta: [{ title: "Bem-vindo — BookVerse" }, { name: "robots", content: "noindex" }],
-  }),
+  head: () =>
+    pageHead({
+      name: "Bem-vindo",
+      description: "Escolha seus gostos e comece a ler no BookVerse.",
+      path: "/bem-vindo",
+      noindex: true,
+    }),
   component: Onboarding,
 });
 
@@ -191,7 +196,7 @@ function Onboarding() {
                 transition={{ delay: 0.25, type: "spring", stiffness: 300, damping: 24 }}
                 className="mt-3 max-w-[320px] rounded-[22px] bg-card px-5 py-4 text-[16.5px] leading-snug shadow-[0_16px_34px_-18px_rgba(0,0,0,.3),inset_0_0_0_1px_var(--border)]"
               >
-                Oi! Eu sou a <b>Lumi</b>. Vou te ajudar a ler mais — e melhor. 📖
+                Oi! Eu sou a <b>Lumi</b>. Vou te ajudar a ler mais e melhor. 📖
               </motion.div>
               <p className="mt-5 max-w-[300px] text-[15px] text-muted-foreground">
                 Duas perguntas rápidas e sua estante fica com a sua cara.

@@ -10,6 +10,7 @@ import { PostCard } from "@/components/community/post-card";
 import { useLiked, useMe } from "@/components/community/use-me";
 import { LumiMascot } from "@/components/lumi-mascot";
 import { TopBar } from "@/components/shell/top-bar";
+import { ReadingProgressLine } from "@/components/reading-progress-line";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   hiddenPosts,
@@ -21,6 +22,7 @@ import {
   type PostKind,
 } from "@/lib/community";
 import { slugFor } from "@/lib/library";
+import { pageHead } from "@/lib/seo";
 
 interface WorkSearch {
   title?: string;
@@ -36,7 +38,13 @@ const KINDS: PostKind[] = ["comentario", "pergunta", "trecho", "recomendacao"];
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : undefined);
 
 export const Route = createFileRoute("/comunidade/$key")({
-  head: () => ({ meta: [{ title: "Conversa — BookVerse" }] }),
+  head: () =>
+    pageHead({
+      name: "Conversa",
+      description: "Leitores conversando sobre um livro no BookVerse.",
+      path: "/comunidade",
+      noindex: true,
+    }),
   validateSearch: (s: Record<string, unknown>): WorkSearch => ({
     title: str(s.title, 200),
     author: str(s.author, 120),
@@ -134,7 +142,9 @@ function WorkPage({ user }: { user: User }) {
 
   return (
     <div className="mx-auto max-w-xl px-4 pb-40 lg:pb-16">
-      <TopBar title="Conversa" fallback="/comunidade" />
+      {/* Long conversations: a thin line shows how far down you are. */}
+      <ReadingProgressLine label="Progresso nesta conversa" />
+      <TopBar titleAs="p" title="Conversa" fallback="/comunidade" />
 
       <section className="surface-card mt-2 flex gap-4 rounded-[28px] p-4">
         <Link {...bookLink} className="press w-[86px] shrink-0">
@@ -151,7 +161,7 @@ function WorkPage({ user }: { user: User }) {
           <h1 className="mt-1 font-display text-[22px] leading-tight">{title}</h1>
           {author && <p className="truncate text-[13.5px] text-muted-foreground">{author}</p>}
           <p className="mt-1.5 text-[12px] leading-snug text-faint">
-            Todas as edições e formatos — catálogo, EPUB e PDF — conversam aqui.
+            Todas as edições e formatos (catálogo, EPUB e PDF) conversam aqui.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
@@ -237,7 +247,7 @@ function WorkPage({ user }: { user: User }) {
             <LumiMascot size={72} />
             <p className="mt-3 font-display text-[20px]">Ninguém falou deste livro ainda</p>
             <p className="mt-1 max-w-xs text-[13.5px] text-muted-foreground">
-              Seja o primeiro: toque em Escrever, lá em cima, e conte o que está achando — uma
+              Seja o primeiro: toque em Escrever, lá em cima, e conte o que está achando: uma
               pergunta, um trecho, uma indicação…
             </p>
           </div>

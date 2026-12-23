@@ -26,7 +26,7 @@ export function BookConversation({
         <MessagesSquare className="mx-auto h-7 w-7 text-gold" />
         <p className="mt-2 font-display text-[19px]">Converse com outros leitores</p>
         <p className="mt-1 text-[13.5px] text-muted-foreground">
-          Comentários, perguntas, trechos e recomendações sobre este livro — em qualquer formato.
+          Comentários, perguntas, trechos e recomendações sobre este livro, em qualquer formato.
         </p>
         <Link
           to="/auth"

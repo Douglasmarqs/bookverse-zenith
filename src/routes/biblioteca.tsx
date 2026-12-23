@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDownUp,
@@ -8,6 +8,7 @@ import {
   Compass,
   FileUp,
   Check,
+  ChevronDown,
   ChevronLeft,
   Download,
   FileText,
@@ -28,6 +29,11 @@ import { toast } from "sonner";
 
 import { BookArt } from "@/components/book-art";
 import { Bookshelf } from "@/components/library/bookshelf";
+import { LargeTitle } from "@/components/shell/large-title";
+import { LiquidHeart } from "@/components/library/liquid-heart";
+import { StatusPicker } from "@/components/library/status-picker";
+import { HoldButton } from "@/components/ui/hold-button";
+import { Segmented } from "@/components/ui/segmented";
 import { bookFormat } from "@/lib/book-format";
 import { ensureBooksInCloud } from "@/lib/cloud-heal";
 import { bookLanguage } from "@/lib/book-language";
@@ -40,6 +46,7 @@ import { forgetDeviceBook, useDeviceBooks, type DeviceBook } from "@/lib/device-
 import { deleteEpubBook, deleteEpubBookFromCloud, isEpubReaderId } from "@/lib/epub-store";
 import {
   removeFromLibrary,
+  restoreLibraryEntry,
   setFavorite,
   setLibraryStatus,
   setRating,
@@ -62,23 +69,55 @@ import {
 } from "@/lib/reader-store";
 import { afterPaint, coverIn, playBookOpen } from "@/lib/book-motion";
 import { backdropClose } from "@/lib/backdrop";
+import { pageHead } from "@/lib/seo";
+import {
+  addPatch,
+  applyPatches,
+  libraryRemovals,
+  settlePatch,
+  usePendingRemovals,
+  type PatchMap,
+} from "@/lib/library-optimistic";
+import { groupSeries } from "@/lib/library-series";
+
+/* Filters live in the URL, so coming back from a book (or reloading)
+   lands on the same shelf, list, order and search. */
+const TAB_IDS = ["lendo", "quero-ler", "lidos", "listas"] as const;
+const LIST_IDS = ["favoritos", "relendo", "abandonados", "offline", "arquivos"] as const;
+const SORT_IDS = ["lidos", "adicionados", "titulo", "autor", "nota"] as const;
+
+interface LibrarySearch {
+  aba?: Tab;
+  lista?: ListId;
+  ordem?: SortKey;
+  q?: string;
+}
+
+const pickFrom = <T extends string>(ids: readonly T[], v: unknown): T | undefined =>
+  ids.includes(v as T) ? (v as T) : undefined;
 
 export const Route = createFileRoute("/biblioteca")({
-  head: () => ({
-    meta: [
-      { title: "Biblioteca — BookVerse" },
-      { name: "description", content: "Seus livros: lendo, quero ler, lidos e listas." },
-      { name: "robots", content: "noindex" },
-    ],
+  head: () =>
+    pageHead({
+      name: "Biblioteca",
+      description: "Seus livros: lendo, quero ler, lidos e listas.",
+      path: "/biblioteca",
+      noindex: true,
+    }),
+  validateSearch: (search: Record<string, unknown>): LibrarySearch => ({
+    aba: pickFrom(TAB_IDS, search.aba),
+    lista: pickFrom(LIST_IDS, search.lista),
+    ordem: pickFrom(SORT_IDS, search.ordem),
+    q: typeof search.q === "string" && search.q.trim() ? search.q.slice(0, 80) : undefined,
   }),
   component: BibliotecaPage,
 });
 
 /* --------------------------------- model -------------------------------- */
 
-type Tab = "lendo" | "quero-ler" | "lidos" | "listas";
-type ListId = "favoritos" | "relendo" | "abandonados" | "offline" | "arquivos";
-type SortKey = "lidos" | "adicionados" | "titulo" | "autor" | "nota";
+type Tab = (typeof TAB_IDS)[number];
+type ListId = (typeof LIST_IDS)[number];
+type SortKey = (typeof SORT_IDS)[number];
 type View = "estante" | "grade" | "lista";
 
 /** One shelf item, from the account library or (for guests) this device. */
@@ -98,6 +137,12 @@ interface ShelfBook {
   /** Present when the file lives on this device. */
   device?: DeviceBook;
   entry?: LibraryEntry;
+  /** Lifting off the shelf on its way out (removal just started). */
+  leaving?: boolean;
+  /** Stands for the volumes of one work. */
+  series?: { key: string; count: number; done: number; expanded: boolean };
+  /** Volume number when shown inside an opened series. */
+  volume?: number;
 }
 
 const TABS: { id: Tab; label: string }[] = [
@@ -156,6 +201,13 @@ const STATUS_LABEL: Record<LibraryStatus, string> = {
 };
 
 const VIEW_KEY = "bookverse:library-view";
+/** How long "Desfazer" stays on screen; the delete runs a bit after. */
+const UNDO_MS = 6000;
+const DELETE_AFTER_MS = UNDO_MS + 400;
+const LEAVE_MS = 360;
+const SHEET_OUT_MS = 220;
+/** The shelf's drop-in plays once per session, not on every filter. */
+let introPlayed = false;
 
 function ratio(p?: ReadingProgress | null): number {
   if (!p) return 0;
@@ -189,20 +241,50 @@ function BibliotecaPage() {
   const navigate = useNavigate();
   const reduce = useReducedMotion();
   const device = useDeviceBooks();
+  const search = Route.useSearch();
 
   const [entries, setEntries] = useState<LibraryEntry[] | null>(null);
   const [progress, setProgress] = useState<Map<string, ReadingProgress & { bookId: string }>>(
     () => new Map(),
   );
-  const [tab, setTab] = useState<Tab>("lendo");
-  const [list, setList] = useState<ListId | null>(null);
-  const [sort, setSort] = useState<SortKey>("lidos");
+  const tab: Tab = search.aba ?? "lendo";
+  const list: ListId | null = search.lista ?? null;
+  const sort: SortKey = search.ordem ?? "lidos";
   const [sortOpen, setSortOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(() => !!search.q);
+  const [query, setQuery] = useState(search.q ?? "");
   const [view, setView] = useState<View>("estante");
   const [sheet, setSheet] = useState<ShelfBook | null>(null);
+  const [patches, setPatches] = useState<PatchMap<Partial<LibraryEntry>>>(() => new Map());
+  const patchSeq = useRef(0);
+  /** Books on their way out: false = still shown while the sheet slides
+   * away, true = folding/fading out. */
+  const [leaving, setLeaving] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [settled, setSettled] = useState(() => introPlayed);
+  const removing = usePendingRemovals();
   const coverRecovery = useRef(new Set<string>());
+
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  const setSearch = useCallback(
+    (patch: Partial<LibrarySearch>) =>
+      void navigate({
+        to: "/biblioteca",
+        search: { ...searchRef.current, ...patch },
+        replace: true,
+        resetScroll: false,
+      }),
+    [navigate],
+  );
+
+  // The search box writes to the URL a moment after typing stops.
+  useEffect(() => {
+    const q = query.trim() || undefined;
+    if (q === search.q) return;
+    const t = setTimeout(() => setSearch({ q }), 300);
+    return () => clearTimeout(t);
+  }, [query, search.q, setSearch]);
 
   useEffect(() => {
     try {
@@ -264,12 +346,13 @@ function BibliotecaPage() {
     return () => clearTimeout(t);
   }, [uid, device]);
 
-  const books: ShelfBook[] | null = useMemo(() => {
+  const allBooks: ShelfBook[] | null = useMemo(() => {
     const byReader = new Map(device.map((d) => [d.id, d]));
     if (account === "loading") return null;
     if (uid) {
       if (!entries) return null;
-      return entries.map((e) => {
+      // Changes made here show at once (patches), before Firestore answers.
+      return applyPatches(entries, patches).map((e) => {
         const p = e.readerId ? (progress.get(e.readerId) ?? loadProgressLocal(e.readerId)) : null;
         return {
           id: e.id,
@@ -306,7 +389,26 @@ function BibliotecaPage() {
         language: bookLanguage(d.id),
       };
     });
-  }, [account, uid, entries, progress, device]);
+  }, [account, uid, entries, patches, progress, device]);
+
+  // A book being removed stays (fading out) for a moment, then is hidden
+  // until its delete runs or "Desfazer" brings it back.
+  const books = useMemo(
+    () =>
+      allBooks
+        ?.filter((b) => !removing.has(b.id) || leaving.has(b.id))
+        .map((b) => (leaving.get(b.id) ? { ...b, leaving: true } : b)) ?? null,
+    [allBooks, removing, leaving],
+  );
+
+  useEffect(() => {
+    if (settled || !books) return;
+    const t = setTimeout(() => {
+      introPlayed = true;
+      setSettled(true);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [settled, books]);
 
   const inTab = (b: ShelfBook, t: Tab) =>
     t === "lendo"
@@ -331,13 +433,15 @@ function BibliotecaPage() {
   const counts = useMemo(() => {
     const c = { lendo: 0, "quero-ler": 0, lidos: 0, listas: LISTS.length } as Record<Tab, number>;
     for (const b of books ?? [])
-      for (const t of ["lendo", "quero-ler", "lidos"] as Tab[]) if (inTab(b, t)) c[t] += 1;
+      if (!b.leaving)
+        for (const t of ["lendo", "quero-ler", "lidos"] as Tab[]) if (inTab(b, t)) c[t] += 1;
     return c;
   }, [books]);
 
+  const q = (search.q ?? "").trim().toLowerCase();
+
   const visible = useMemo(() => {
     let out = (books ?? []).filter((b) => (list ? inList(b, list) : inTab(b, tab)));
-    const q = query.trim().toLowerCase();
     if (q) {
       out = (books ?? []).filter(
         (b) => b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q),
@@ -358,9 +462,46 @@ function BibliotecaPage() {
       s.push(...next);
     }
     return s;
-  }, [books, tab, list, sort, query]);
+  }, [books, tab, list, sort, q]);
+
+  // Volumes of one work share a line; opening it shows them right after.
+  const display = useMemo(() => {
+    const out: ShelfBook[] = [];
+    for (const e of groupSeries(visible)) {
+      if (e.kind === "book") {
+        out.push(e.book);
+        continue;
+      }
+      const open = expanded.has(e.key);
+      const vols = e.volumes.map((v) => v.book);
+      out.push({
+        id: `serie:${e.key}`,
+        title: e.title,
+        author: e.author,
+        cover: vols.find((b) => b.cover)?.cover ?? null,
+        readerId: null,
+        status: e.done === vols.length ? "concluido" : e.progress > 0 ? "lendo" : "quero-ler",
+        progress: e.progress,
+        lastRead: Math.max(...vols.map((b) => b.lastRead)),
+        addedAt: Math.max(...vols.map((b) => b.addedAt)),
+        leaving: vols.every((b) => b.leaving),
+        series: { key: e.key, count: vols.length, done: e.done, expanded: open },
+      });
+      if (open) for (const v of e.volumes) out.push({ ...v.book, volume: v.number });
+    }
+    return out;
+  }, [visible, expanded]);
+
+  const toggleSeries = (key: string) =>
+    setExpanded((s) => {
+      const n = new Set(s);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
 
   function open(b: ShelfBook) {
+    if (b.series) return toggleSeries(b.series.key);
     if (b.readerId) void navigate({ to: "/reader/$bookId", params: { bookId: b.readerId } });
     else
       void navigate({
@@ -370,14 +511,153 @@ function BibliotecaPage() {
       });
   }
 
-  const showingLists = tab === "listas" && !list && !query.trim();
+  function more(b: ShelfBook) {
+    if (b.series) return toggleSeries(b.series.key);
+    setSheet(b);
+  }
+
+  /** Shows `patch` at once, writes behind; a failure puts the old value back. */
+  function mutate(
+    b: ShelfBook,
+    patch: Partial<LibraryEntry>,
+    write: () => Promise<void>,
+    fail: string,
+  ) {
+    const id = b.entry?.id;
+    if (!id) return;
+    const seq = ++patchSeq.current;
+    setPatches((m) => addPatch(m, id, patch, seq));
+    write()
+      .catch((err) =>
+        toast.error(describeFirestoreError(err, fail), {
+          description: "Nada mudou: voltamos como estava.",
+        }),
+      )
+      .finally(() => setPatches((m) => settlePatch(m, id, seq)));
+  }
+
+  /** Keeps the book in place while the sheet slides away, then folds it
+   * out where the person can see it. */
+  function leave(id: string) {
+    const set = (v: boolean | null) =>
+      setLeaving((m) => {
+        const n = new Map(m);
+        if (v === null) n.delete(id);
+        else n.set(id, v);
+        return n;
+      });
+    if (reduce) return;
+    set(false);
+    setTimeout(() => set(true), SHEET_OUT_MS);
+    setTimeout(() => set(null), SHEET_OUT_MS + LEAVE_MS);
+  }
+
+  /** Catalogue books: hidden now, deleted after the "Desfazer" window. */
+  function removeWithUndo(b: ShelfBook) {
+    const entry = b.entry;
+    const rid = b.readerId;
+    const signedIn = uid;
+    setSheet(null);
+    leave(b.id);
+    libraryRemovals.schedule(
+      b.id,
+      async () => {
+        if (signedIn && entry) await removeFromLibrary(signedIn, entry.id);
+        else if (rid) {
+          if (isPdfReaderId(rid)) await deletePdfBook(rid);
+          else await deleteEpubBook(rid);
+        }
+        if (rid) {
+          forgetDeviceBook(rid);
+          forgetDownloadedReaderId(rid);
+        }
+      },
+      {
+        delayMs: DELETE_AFTER_MS,
+        onError: (err) =>
+          toast.error(describeFirestoreError(err, "Não foi possível remover este livro."), {
+            description: "Ele continua na sua biblioteca.",
+          }),
+      },
+    );
+    toast(signedIn ? "Livro removido" : "Livro removido do aparelho", {
+      description: b.title,
+      duration: UNDO_MS,
+      action: {
+        label: "Desfazer",
+        onClick: () => {
+          if (libraryRemovals.undo(b.id)) return;
+          // The delete already ran (the toast was paused): put it back
+          // exactly as it was.
+          if (signedIn && entry)
+            void restoreLibraryEntry(signedIn, entry).catch((err) =>
+              toast.error(describeFirestoreError(err, "Não foi possível devolver o livro.")),
+            );
+          else toast.error("O livro já saiu deste aparelho. Baixe de novo em Explorar.");
+        },
+      },
+    });
+  }
+
+  /** Personal files (EPUB/PDF imported): confirmed by holding; no undo. */
+  function deleteFile(b: ShelfBook) {
+    const entry = b.entry;
+    const rid = b.readerId;
+    const signedIn = uid;
+    setSheet(null);
+    leave(b.id);
+    libraryRemovals.schedule(
+      b.id,
+      async () => {
+        if (signedIn && entry) {
+          if (rid && isEpubReaderId(rid)) {
+            await deleteEpubBookFromCloud(signedIn, rid);
+            await deleteEpubBook(rid).catch(() => {});
+          } else if (rid && isPdfReaderId(rid)) {
+            await deletePdfBookFromCloud(signedIn, rid);
+            await deletePdfBook(rid).catch(() => {});
+          }
+          await removeFromLibrary(signedIn, entry.id);
+        } else if (rid) {
+          if (isPdfReaderId(rid)) await deletePdfBook(rid);
+          else await deleteEpubBook(rid);
+        }
+        if (rid) {
+          forgetDeviceBook(rid);
+          forgetDownloadedReaderId(rid);
+        }
+        toast.success("Arquivo apagado.", { description: b.title });
+      },
+      {
+        // Just long enough for it to leave the shelf.
+        delayMs: reduce ? 0 : SHEET_OUT_MS + LEAVE_MS + 20,
+        onError: (err) =>
+          toast.error(describeFirestoreError(err, "Não foi possível apagar o arquivo."), {
+            description: "Ele continua na sua biblioteca.",
+          }),
+      },
+    );
+  }
+
+  const showingLists = tab === "listas" && !list && !q;
+  const sheetBook = sheet ? (allBooks?.find((b) => b.id === sheet.id) ?? sheet) : null;
+  const nextReading = useMemo(
+    () =>
+      (books ?? [])
+        .filter((b) => b.status === "lendo" || b.status === "relendo")
+        .sort((a, b) => b.lastRead - a.lastRead)[0] ?? null,
+    [books],
+  );
 
   return (
     <div className="mx-auto max-w-5xl pb-10 pt-[calc(env(safe-area-inset-top)+0.875rem)] lg:px-6 lg:pt-10">
       <header className="flex items-center justify-between gap-3 px-[22px] pt-2 lg:px-4">
-        <h1 className="min-w-0 font-display text-[clamp(30px,9vw,44px)] leading-none tracking-[-0.035em] lg:text-[56px]">
+        <LargeTitle
+          compact="Biblioteca"
+          className="min-w-0 font-display text-[clamp(30px,9vw,44px)] leading-none tracking-[-0.035em] lg:text-[56px]"
+        >
           Biblioteca
-        </h1>
+        </LargeTitle>
         <div className="flex items-center gap-2.5">
           <Link
             to="/adicionar"
@@ -402,10 +682,11 @@ function BibliotecaPage() {
             <label className="mt-4 flex h-12 items-center gap-2.5 rounded-[16px] bg-card px-3.5 shadow-[inset_0_0_0_1px_var(--border)]">
               <Search className="h-[18px] w-[18px] text-faint" />
               <input
-                autoFocus
+                autoFocus={!query}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Título ou autor na sua biblioteca"
+                aria-label="Buscar na biblioteca"
                 className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint"
               />
             </label>
@@ -414,46 +695,26 @@ function BibliotecaPage() {
       </AnimatePresence>
 
       {/* Tabs */}
-      <div
+      <Segmented
         role="tablist"
-        aria-label="Estantes"
-        className="mx-4 mt-5 grid grid-cols-4 rounded-[20px] bg-surface-2 p-1 lg:max-w-xl"
-      >
-        {TABS.map((t) => {
-          const on = tab === t.id && !query.trim();
-          return (
-            <button
-              key={t.id}
-              role="tab"
-              aria-selected={on}
-              type="button"
-              onClick={() => {
-                setTab(t.id);
-                setList(null);
-                setQuery("");
-                if (t.id === "lidos" && sort === "lidos") setSort("lidos");
-              }}
-              className={`relative rounded-[16px] py-2 text-center transition-colors ${
-                on ? "text-foreground" : "text-muted-foreground"
-              }`}
-            >
-              {on && (
-                <motion.span
-                  layoutId="lib-tab"
-                  transition={
-                    reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 36 }
-                  }
-                  className="absolute inset-0 rounded-[16px] bg-card shadow-[0_2px_8px_rgba(0,0,0,.07)]"
-                />
-              )}
-              <span className="relative block text-[14.5px] font-semibold">{t.label}</span>
-              <span className="num relative block text-[13.5px] text-faint">
-                {books ? counts[t.id] : "–"}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+        label="Estantes"
+        value={q ? null : tab}
+        onChange={(t) => {
+          setQuery("");
+          setSearch({ aba: t === "lendo" ? undefined : t, lista: undefined, q: undefined });
+        }}
+        className="mx-4 mt-5 rounded-[20px] bg-surface-2 p-1 lg:max-w-xl"
+        pillClassName="rounded-[16px] bg-card shadow-[0_2px_8px_rgba(0,0,0,.07)]"
+        optionClassName="rounded-[16px] py-2 text-center text-muted-foreground data-[on=true]:text-foreground"
+        options={TABS.map((t) => ({
+          value: t.id,
+          label: <span className="block text-[14.5px] font-semibold">{t.label}</span>,
+          sub: (
+            <span className="num block text-[13.5px] text-faint">{books ? counts[t.id] : "–"}</span>
+          ),
+          ariaLabel: books ? `${t.label}, ${counts[t.id]}` : t.label,
+        }))}
+      />
 
       {account === "guest" && (
         <div className="mx-4 mt-3 flex items-center gap-3 rounded-[18px] bg-accent-soft px-3.5 py-3">
@@ -472,7 +733,12 @@ function BibliotecaPage() {
       )}
 
       {showingLists ? (
-        <ListsView books={books ?? []} inList={inList} onOpen={setList} />
+        <ListsView
+          books={books ?? []}
+          inList={inList}
+          onOpen={(l) => setSearch({ lista: l })}
+          settled={settled}
+        />
       ) : (
         <>
           {/* Sort + view */}
@@ -480,8 +746,8 @@ function BibliotecaPage() {
             {list ? (
               <button
                 type="button"
-                onClick={() => setList(null)}
-                className="press -ml-1 flex items-center gap-1 text-[15px] font-semibold"
+                onClick={() => setSearch({ lista: undefined })}
+                className="press -ml-1 flex min-h-11 items-center gap-1 text-[15px] font-semibold"
               >
                 <ChevronLeft className="h-5 w-5" />
                 {LISTS.find((l) => l.id === list)?.label}
@@ -492,10 +758,10 @@ function BibliotecaPage() {
                   type="button"
                   onClick={() => setSortOpen((o) => !o)}
                   aria-expanded={sortOpen}
-                  className="press flex min-w-0 items-center gap-2 whitespace-nowrap text-[15px] font-semibold text-muted-foreground max-[359px]:text-[13.5px]"
+                  className="press flex min-h-11 min-w-0 items-center gap-2 whitespace-nowrap text-[15px] font-semibold text-muted-foreground max-[359px]:text-[13.5px]"
                 >
                   <ArrowDownUp className="h-[17px] w-[17px]" strokeWidth={2.1} />
-                  {query.trim() ? "Resultados" : SORT_LABEL[sort]}
+                  {q ? "Resultados" : SORT_LABEL[sort]}
                 </button>
                 <AnimatePresence>
                   {sortOpen && (
@@ -510,14 +776,14 @@ function BibliotecaPage() {
                         initial={{ opacity: 0, y: -6, scale: 0.98 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                        className="absolute left-0 top-9 z-40 w-60 rounded-[18px] bg-popover p-1.5 shadow-xl ring-1 ring-border"
+                        className="absolute left-0 top-11 z-40 w-60 rounded-[18px] bg-popover p-1.5 shadow-xl ring-1 ring-border"
                       >
                         {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
                           <li key={k}>
                             <button
                               type="button"
                               onClick={() => {
-                                setSort(k);
+                                setSearch({ ordem: k === "lidos" ? undefined : k });
                                 setSortOpen(false);
                               }}
                               className="flex w-full items-center justify-between rounded-[12px] px-3 py-2.5 text-left text-[14px] font-medium hover:bg-surface-2"
@@ -538,11 +804,14 @@ function BibliotecaPage() {
                 type="button"
                 onClick={() => {
                   setSearchOpen((o) => !o);
-                  if (searchOpen) setQuery("");
+                  if (searchOpen) {
+                    setQuery("");
+                    setSearch({ q: undefined });
+                  }
                 }}
                 aria-label={searchOpen ? "Fechar busca" : "Buscar na biblioteca"}
                 aria-pressed={searchOpen}
-                className={`press grid h-[42px] w-[42px] place-items-center rounded-full transition ${
+                className={`press grid h-11 w-11 place-items-center rounded-full transition ${
                   searchOpen ? "bg-card shadow-[inset_0_0_0_1px_var(--border)]" : "text-faint"
                 }`}
               >
@@ -565,7 +834,7 @@ function BibliotecaPage() {
                   aria-label={`Ver em ${label.toLowerCase()}`}
                   aria-pressed={view === v}
                   onClick={() => changeView(v)}
-                  className={`press grid h-[42px] w-[42px] place-items-center rounded-full transition ${
+                  className={`press grid h-11 w-11 place-items-center rounded-full transition max-[359px]:w-10 ${
                     view === v ? "bg-card shadow-[inset_0_0_0_1px_var(--border)]" : "text-faint"
                   }`}
                 >
@@ -577,44 +846,55 @@ function BibliotecaPage() {
 
           {books === null ? (
             <GridSkeleton />
-          ) : visible.length === 0 ? (
-            <EmptyShelf tab={tab} list={list} query={query} total={books.length} />
+          ) : display.length === 0 ? (
+            <EmptyShelf
+              tab={tab}
+              list={list}
+              query={search.q ?? ""}
+              total={books.length}
+              counts={counts}
+              next={nextReading}
+              onTab={(t) => setSearch({ aba: t === "lendo" ? undefined : t, lista: undefined })}
+              onOpen={open}
+            />
           ) : view === "estante" ? (
             <Bookshelf
-              books={visible}
+              books={display}
+              settled={settled}
               label={
-                query.trim()
+                q
                   ? "Resultados"
                   : list
                     ? (LISTS.find((l) => l.id === list)?.label ?? "Estante")
-                    : `${TABS.find((t) => t.id === tab)?.label ?? "Estante"} · ${visible.length}`
+                    : `${TABS.find((t) => t.id === tab)?.label ?? "Estante"} · ${visible.filter((b) => !b.leaving).length}`
               }
               onOpen={(b) => open(b as ShelfBook)}
-              onMore={(b) => setSheet(b as ShelfBook)}
+              onMore={(b) => more(b as ShelfBook)}
             />
           ) : view === "grade" ? (
-            <ul className="reveal-flow mt-4 grid grid-cols-3 gap-x-4 gap-y-7 px-[22px] sm:grid-cols-4 lg:grid-cols-6 lg:px-4">
+            <ul className="mt-4 grid grid-cols-3 gap-x-4 gap-y-7 px-[22px] sm:grid-cols-4 lg:grid-cols-6 lg:px-4">
               <AnimatePresence initial={false}>
-                {visible.map((b, i) => (
+                {display.map((b, i) => (
                   <GridItem
                     key={b.id}
                     book={b}
                     index={i}
+                    settled={settled}
                     onOpen={() => open(b)}
-                    onMore={() => setSheet(b)}
+                    onMore={() => more(b)}
                   />
                 ))}
               </AnimatePresence>
             </ul>
           ) : (
             <ul className="surface-card mx-4 mt-4 px-3.5 lg:mx-4">
-              {visible.map((b, i) => (
+              {display.map((b, i) => (
                 <RowItem
                   key={b.id}
                   book={b}
-                  last={i === visible.length - 1}
+                  last={i === display.length - 1}
                   onOpen={() => open(b)}
-                  onMore={() => setSheet(b)}
+                  onMore={() => more(b)}
                 />
               ))}
             </ul>
@@ -625,15 +905,42 @@ function BibliotecaPage() {
       {typeof document !== "undefined" &&
         createPortal(
           <AnimatePresence>
-            {sheet && (
+            {sheetBook && (
               <BookSheet
-                book={sheet}
+                key={sheetBook.id}
+                book={sheetBook}
                 uid={uid}
                 onOpen={() => {
-                  open(sheet);
+                  open(sheetBook);
                   setSheet(null);
                 }}
                 onClose={() => setSheet(null)}
+                onStatus={(s) =>
+                  mutate(
+                    sheetBook,
+                    { status: s },
+                    () => setLibraryStatus(uid!, sheetBook.entry!.id, s, sheetBook.entry),
+                    "Não foi possível mudar a estante.",
+                  )
+                }
+                onFavorite={(v) =>
+                  mutate(
+                    sheetBook,
+                    { favorite: v },
+                    () => setFavorite(uid!, sheetBook.entry!.id, v),
+                    "Não foi possível favoritar.",
+                  )
+                }
+                onRating={(v) =>
+                  mutate(
+                    sheetBook,
+                    { rating: v },
+                    () => setRating(uid!, sheetBook.entry!.id, v),
+                    "Não foi possível salvar a nota.",
+                  )
+                }
+                onRemove={() => removeWithUndo(sheetBook)}
+                onDeleteFile={() => deleteFile(sheetBook)}
               />
             )}
           </AnimatePresence>,
@@ -678,6 +985,26 @@ function useLongPress(cb: () => void) {
 }
 
 function ProgressLine({ book }: { book: ShelfBook }) {
+  if (book.series) {
+    const pct = Math.round(book.progress * 100);
+    return (
+      <div>
+        <p className="text-[12.5px] font-semibold text-muted-foreground">
+          {book.series.count} volumes
+          {book.series.done ? ` · ${book.series.done} lido${book.series.done > 1 ? "s" : ""}` : ""}
+        </p>
+        <div className="mt-1.5 flex items-center gap-2.5">
+          <div className="h-[5px] flex-1 overflow-hidden rounded-full bg-accent-soft">
+            <div
+              className="h-full rounded-full bg-gold"
+              style={{ width: `${Math.max(pct ? 4 : 0, pct)}%` }}
+            />
+          </div>
+          <span className="num text-[13.5px] font-semibold">{pct}%</span>
+        </div>
+      </div>
+    );
+  }
   if (book.status === "concluido") {
     return book.rating ? (
       <span className="flex items-center gap-0.5 text-gold" aria-label={`${book.rating} estrelas`}>
@@ -716,22 +1043,40 @@ function ProgressLine({ book }: { book: ShelfBook }) {
 function GridItem({
   book,
   index,
+  settled,
   onOpen,
   onMore,
 }: {
   book: ShelfBook;
   index: number;
+  /** The entrance already played this session. */
+  settled: boolean;
   onOpen: () => void;
   onMore: () => void;
 }) {
   const { fired, handlers } = useLongPress(onMore);
+  const series = book.series;
   return (
     <motion.li
       // Reflow animation only for the cards on screen: measuring every
       // card of a big library on each change was a visible hitch.
       layout={index < 24}
-      initial={{ opacity: 0.55, y: 12 }}
-      animate={{ opacity: 1, y: 0, transition: { delay: Math.min(index, 12) * 0.025 } }}
+      initial={settled ? false : { opacity: 0.55, y: 12 }}
+      animate={
+        book.leaving
+          ? {
+              opacity: 0,
+              y: -10,
+              scale: 0.9,
+              transition: { duration: 0.3, ease: [0.16, 1, 0.3, 1] },
+            }
+          : {
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              transition: { delay: settled ? 0 : Math.min(index, 12) * 0.025 },
+            }
+      }
       exit={{ opacity: 0, scale: 0.94 }}
       className="group relative list-none"
     >
@@ -740,15 +1085,37 @@ function GridItem({
         {...handlers}
         onClick={(e) => {
           if (fired.current) return;
-          if (book.readerId && playBookOpen(coverIn(e.currentTarget))) afterPaint(onOpen);
+          if (!series && book.readerId && playBookOpen(coverIn(e.currentTarget)))
+            afterPaint(onOpen);
           else onOpen();
         }}
+        aria-expanded={series ? series.expanded : undefined}
         className="press block w-full select-none text-left [-webkit-touch-callout:none]"
-        aria-label={`${book.title}, ${book.author}`}
+        aria-label={
+          series
+            ? `${book.title}, ${book.author}, ${series.count} volumes. ${series.expanded ? "Recolher volumes" : "Ver volumes"}`
+            : `${book.title}${book.volume ? `, volume ${book.volume}` : ""}, ${book.author}`
+        }
       >
         <span className="relative block">
-          <BookArt title={book.title} author={book.author} cover={book.cover} live />
-          <FormatTag book={book} />
+          {series ? (
+            <span className="series-stack">
+              <BookArt title={book.title} author={book.author} cover={book.cover} />
+            </span>
+          ) : (
+            <BookArt title={book.title} author={book.author} cover={book.cover} live />
+          )}
+          {series ? (
+            <span className="shelf-label" style={{ "--tone": "#7a5a2a" } as React.CSSProperties}>
+              {series.count} vol.
+            </span>
+          ) : book.volume ? (
+            <span className="shelf-label" style={{ "--tone": "#7a5a2a" } as React.CSSProperties}>
+              Vol. {book.volume}
+            </span>
+          ) : (
+            <FormatTag book={book} />
+          )}
         </span>
       </button>
       <button
@@ -796,35 +1163,66 @@ function RowItem({
   onOpen: () => void;
   onMore: () => void;
 }) {
+  const series = book.series;
   return (
-    <li className={`flex items-center gap-3 py-3 ${last ? "" : "border-b border-border"}`}>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="press flex min-w-0 flex-1 items-center gap-3 text-left"
-      >
-        <div className="w-[46px] shrink-0">
-          <BookArt title={book.title} author={book.author} cover={book.cover} showText={false} />
+    // Removing: the row folds its height to zero (grid 1fr → 0fr) while it
+    // fades, so the rows below close up smoothly instead of jumping.
+    <li className="lib-leave" data-leaving={book.leaving || undefined}>
+      <div>
+        <div
+          className={`flex items-center gap-3 py-3 ${book.volume ? "pl-5" : ""} ${last ? "" : "border-b border-border"}`}
+        >
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-expanded={series ? series.expanded : undefined}
+            aria-label={
+              book.volume
+                ? `${book.title}, ${book.author}${book.progress > 0.005 ? `, ${Math.round(book.progress * 100)}% lido` : ""}`
+                : undefined
+            }
+            className="press flex min-w-0 flex-1 items-center gap-3 text-left"
+          >
+            <div className={`w-[46px] shrink-0 ${series ? "series-stack" : ""}`}>
+              <BookArt
+                title={book.title}
+                author={book.author}
+                cover={book.cover}
+                showText={false}
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] font-semibold">
+                {book.volume ? `Volume ${book.volume}` : book.title}
+              </p>
+              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12.5px] text-muted-foreground">
+                {!series && <FormatTag book={book} inline />}
+                <span className="truncate">{book.author}</span>
+              </p>
+              <div className="mt-2 max-w-[220px]">
+                <ProgressLine book={book} />
+              </div>
+            </div>
+            {series && (
+              <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center text-faint">
+                <ChevronDown
+                  className={`h-5 w-5 transition-transform duration-300 ${series.expanded ? "rotate-180" : ""}`}
+                />
+              </span>
+            )}
+          </button>
+          {!series && (
+            <button
+              type="button"
+              onClick={onMore}
+              aria-label={`Opções de ${book.title}`}
+              className="press grid h-11 w-11 shrink-0 place-items-center rounded-full text-faint"
+            >
+              <MoreHorizontal className="h-5 w-5" />
+            </button>
+          )}
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold">{book.title}</p>
-          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12.5px] text-muted-foreground">
-            <FormatTag book={book} inline />
-            <span className="truncate">{book.author}</span>
-          </p>
-          <div className="mt-2 max-w-[220px]">
-            <ProgressLine book={book} />
-          </div>
-        </div>
-      </button>
-      <button
-        type="button"
-        onClick={onMore}
-        aria-label={`Opções de ${book.title}`}
-        className="press grid h-9 w-9 shrink-0 place-items-center rounded-full text-faint"
-      >
-        <MoreHorizontal className="h-5 w-5" />
-      </button>
+      </div>
     </li>
   );
 }
@@ -835,10 +1233,12 @@ function ListsView({
   books,
   inList,
   onOpen,
+  settled,
 }: {
   books: ShelfBook[];
   inList: (b: ShelfBook, l: ListId) => boolean;
   onOpen: (l: ListId) => void;
+  settled: boolean;
 }) {
   return (
     <ul className="mt-5 grid grid-cols-1 gap-2.5 px-4 sm:grid-cols-2">
@@ -848,8 +1248,8 @@ function ListsView({
         return (
           <motion.li
             key={l.id}
-            initial={{ opacity: 0.55, y: 10 }}
-            animate={{ opacity: 1, y: 0, transition: { delay: i * 0.04 } }}
+            initial={settled ? false : { opacity: 0.55, y: 10 }}
+            animate={{ opacity: 1, y: 0, transition: { delay: settled ? 0 : i * 0.04 } }}
             className="list-none"
           >
             <button
@@ -896,11 +1296,20 @@ function EmptyShelf({
   list,
   query,
   total,
+  counts,
+  next,
+  onTab,
+  onOpen,
 }: {
   tab: Tab;
   list: ListId | null;
   query: string;
   total: number;
+  counts: Record<Tab, number>;
+  /** The book being read most recently, if any. */
+  next: ShelfBook | null;
+  onTab: (t: Tab) => void;
+  onOpen: (b: ShelfBook) => void;
 }) {
   const q = query.trim();
   // M5 · "Estado vazio": nothing on the shelf at all yet.
@@ -933,58 +1342,130 @@ function EmptyShelf({
       </div>
     );
   }
-  const copy = q
-    ? {
-        pose: "thinking" as const,
-        title: "Nada com esse nome aqui",
-        body: `Procure “${q}” no catálogo grátis.`,
-      }
-    : list
-      ? {
-          pose: "idle" as const,
-          title: "Lista vazia por enquanto",
-          body: "Ela se enche sozinha conforme você lê.",
-        }
-      : tab === "lendo"
-        ? {
-            pose: "reading" as const,
-            title: "Nenhum livro aberto",
-            body: "Escolha um clássico grátis e comece hoje.",
-          }
-        : tab === "quero-ler"
-          ? {
-              pose: "hello" as const,
-              title: "Sua fila está vazia",
-              body: "Salve livros para ler depois enquanto explora.",
-            }
-          : {
-              pose: "celebrating" as const,
-              title: "Os lidos aparecem aqui",
-              body: "Termine um livro e ele ganha um lugar nesta estante.",
-            };
+
+  const primary =
+    "press inline-flex h-11 items-center gap-2 rounded-full bg-foreground px-5 text-[14px] font-semibold text-background";
+  const secondary =
+    "press inline-flex h-11 items-center gap-2 rounded-full bg-surface-2 px-5 text-[14px] font-semibold";
+  const explore = (label = "Explorar grátis", search: { q?: string } = {}) => (
+    <Link to="/descobrir" search={search} className={primary}>
+      <Compass className="h-[18px] w-[18px]" /> {label}
+    </Link>
+  );
+
+  // Each filter says what it's for and offers the next useful step.
+  let copy: {
+    pose: React.ComponentProps<typeof Lumi>["pose"];
+    title: string;
+    body: string;
+    action: React.ReactNode;
+  };
+  if (q) {
+    copy = {
+      pose: "thinking",
+      title: "Nada com esse nome aqui",
+      body: `Nenhum livro seu tem “${q}” no título ou no autor. Procure no catálogo grátis.`,
+      action: explore(`Procurar “${q.length > 18 ? `${q.slice(0, 18)}…` : q}”`, { q }),
+    };
+  } else if (list === "favoritos") {
+    copy = {
+      pose: "hello",
+      title: "Nenhum favorito ainda",
+      body: "Toque e segure um livro, depois no coração da ficha. Ele aparece aqui.",
+      action: (
+        <button type="button" onClick={() => onTab("lendo")} className={primary}>
+          <BookOpen className="h-[18px] w-[18px]" /> Ver meus livros
+        </button>
+      ),
+    };
+  } else if (list === "relendo") {
+    copy = {
+      pose: "reading",
+      title: "Nenhuma releitura",
+      body: "Quando voltar a um livro que já leu, marque Relendo na ficha dele.",
+      action: counts.lidos ? (
+        <button type="button" onClick={() => onTab("lidos")} className={primary}>
+          <Check className="h-[18px] w-[18px]" /> Ver os lidos ({counts.lidos})
+        </button>
+      ) : (
+        explore()
+      ),
+    };
+  } else if (list === "offline") {
+    copy = {
+      pose: "idle",
+      title: "Nada baixado neste aparelho",
+      body: "Livros baixados abrem mesmo sem internet. Os clássicos grátis baixam com um toque.",
+      action: explore("Baixar um clássico"),
+    };
+  } else if (list === "arquivos") {
+    copy = {
+      pose: "idle",
+      title: "Nenhum arquivo seu ainda",
+      body: "Importe EPUB, PDF, MOBI e outros. Eles ficam na sua conta e abrem em qualquer aparelho.",
+      action: (
+        <Link to="/adicionar" search={{}} className={primary}>
+          <FileUp className="h-[18px] w-[18px]" /> Importar arquivo
+        </Link>
+      ),
+    };
+  } else if (list === "abandonados") {
+    copy = {
+      pose: "hello",
+      title: "Nada deixado de lado",
+      body: "Se um livro não estiver funcionando para você, marque Deixado de lado na ficha. Sem culpa.",
+      action: (
+        <button type="button" onClick={() => onTab("listas")} className={secondary}>
+          <ChevronLeft className="h-[18px] w-[18px]" /> Voltar às listas
+        </button>
+      ),
+    };
+  } else if (tab === "lendo") {
+    copy = {
+      pose: "reading",
+      title: "Nenhum livro aberto",
+      body: counts["quero-ler"]
+        ? "Sua fila tem livros esperando. Escolha um e comece hoje."
+        : "Escolha um clássico grátis e comece hoje.",
+      action: counts["quero-ler"] ? (
+        <button type="button" onClick={() => onTab("quero-ler")} className={primary}>
+          <BookOpen className="h-[18px] w-[18px]" /> Ver Quero ler ({counts["quero-ler"]})
+        </button>
+      ) : (
+        explore()
+      ),
+    };
+  } else if (tab === "quero-ler") {
+    copy = {
+      pose: "hello",
+      title: "Sua fila está vazia",
+      body: "Toque no marcador de um livro em Explorar para guardar e ler depois.",
+      action: explore("Explorar clássicos"),
+    };
+  } else {
+    copy = {
+      pose: "celebrating",
+      title: "Nada em Lidos ainda",
+      body: next
+        ? `Termine “${next.title}” ou marque como Lido na ficha de um livro.`
+        : "Termine um livro e ele ganha um lugar nesta estante.",
+      action: next ? (
+        <button type="button" onClick={() => onOpen(next)} className={primary}>
+          <BookOpen className="h-[18px] w-[18px]" /> Continuar lendo
+        </button>
+      ) : (
+        explore()
+      ),
+    };
+  }
   return (
     <div className="flex flex-col items-center px-8 pb-6 pt-8 text-center">
       <Lumi pose={copy.pose} size={128} bob />
       <p className="mt-3 font-display text-[22px] leading-tight">{copy.title}</p>
-      <p className="mt-1.5 max-w-[260px] text-[14px] text-muted-foreground">{copy.body}</p>
-      <div className="mt-5 flex gap-2">
-        <Link
-          to="/descobrir"
-          search={q ? { q } : {}}
-          className="press inline-flex h-11 items-center rounded-full bg-foreground px-5 text-[14px] font-semibold text-background"
-        >
-          Explorar grátis
-        </Link>
-        {!q && (
-          <Link
-            to="/adicionar"
-            search={{}}
-            className="press inline-flex h-11 items-center rounded-full bg-surface-2 px-5 text-[14px] font-semibold"
-          >
-            Importar
-          </Link>
-        )}
-      </div>
+      <p className="mt-1.5 max-w-[280px] text-[14px] leading-relaxed text-muted-foreground">
+        {copy.body}
+      </p>
+      <div className="mt-5 flex max-w-full flex-wrap justify-center gap-2">{copy.action}</div>
     </div>
   );
 }
@@ -1004,75 +1485,40 @@ function GridSkeleton() {
 
 /* ------------------------------- book sheet ----------------------------- */
 
-const SHEET_STATUSES: LibraryStatus[] = [
-  "lendo",
-  "quero-ler",
-  "concluido",
-  "relendo",
-  "abandonado",
-];
-
 function BookSheet({
   book,
   uid,
   onOpen,
   onClose,
+  onStatus,
+  onFavorite,
+  onRating,
+  onRemove,
+  onDeleteFile,
 }: {
+  /** Live (already patched) book: every change shows here at once. */
   book: ShelfBook;
   uid: string | null;
   onOpen: () => void;
   onClose: () => void;
+  onStatus: (s: LibraryStatus) => void;
+  onFavorite: (v: boolean) => void;
+  onRating: (v: number) => void;
+  /** Catalogue book: leaves with "Desfazer". */
+  onRemove: () => void;
+  /** Personal file: erased after holding the button. */
+  onDeleteFile: () => void;
 }) {
-  const [status, setStatus] = useState(book.status);
-  const [fav, setFav] = useState(!!book.favorite);
-  const [stars, setStars] = useState(book.rating ?? 0);
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  async function run(fn: () => Promise<void>, fail: string) {
-    try {
-      await fn();
-    } catch (err) {
-      toast.error(describeFirestoreError(err, fail));
-    }
-  }
-
-  async function remove() {
-    setBusy(true);
-    try {
-      const rid = book.readerId;
-      if (uid && book.entry) {
-        if (rid && isEpubReaderId(rid)) {
-          await deleteEpubBookFromCloud(uid, rid);
-          await deleteEpubBook(rid).catch(() => {});
-        } else if (rid && isPdfReaderId(rid)) {
-          await deletePdfBookFromCloud(uid, rid);
-          await deletePdfBook(rid).catch(() => {});
-        }
-        await removeFromLibrary(uid, book.entry.id);
-      } else if (rid) {
-        if (isPdfReaderId(rid)) await deletePdfBook(rid);
-        else await deleteEpubBook(rid);
-      }
-      if (rid) {
-        forgetDeviceBook(rid);
-        forgetDownloadedReaderId(rid);
-      }
-      toast.success("Livro removido.");
-      onClose();
-    } catch (err) {
-      toast.error(describeFirestoreError(err, "Não foi possível remover este livro."));
-      setBusy(false);
-    }
-  }
-
   const member = !!uid && !!book.entry;
+  const fav = !!book.favorite;
+  const stars = book.rating ?? 0;
+  const personal = isPersonalFile(book.readerId);
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center lg:items-center">
@@ -1096,7 +1542,7 @@ function BookSheet({
         dragConstraints={{ top: 0, bottom: 0 }}
         dragElastic={{ top: 0, bottom: 0.6 }}
         onDragEnd={(_, i) => (i.offset.y > 90 || i.velocity.y > 600) && onClose()}
-        className="relative w-full max-w-lg rounded-t-[30px] bg-card px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl lg:rounded-[30px]"
+        className="relative max-h-[calc(100dvh-env(safe-area-inset-top)-12px)] w-full max-w-lg overflow-y-auto rounded-t-[30px] bg-card px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl lg:rounded-[30px]"
       >
         <div className="mx-auto h-[5px] w-10 rounded-full bg-border lg:hidden" />
         <div className="mt-4 flex items-center gap-3.5">
@@ -1118,15 +1564,12 @@ function BookSheet({
               aria-pressed={fav}
               aria-label={fav ? "Tirar dos favoritos" : "Favoritar"}
               onClick={() => {
-                setFav(!fav);
-                void run(
-                  () => setFavorite(uid!, book.entry!.id, !fav),
-                  "Não foi possível favoritar.",
-                );
+                if (!fav) navigator.vibrate?.(8);
+                onFavorite(!fav);
               }}
-              className={`press grid h-11 w-11 shrink-0 place-items-center rounded-full ${fav ? "bg-rose text-[#c0264f]" : "bg-surface-2"}`}
+              className={`press grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors duration-300 ${fav ? "bg-rose text-[#c0264f]" : "bg-surface-2 text-foreground"}`}
             >
-              <Heart className={`h-5 w-5 ${fav ? "fill-current" : ""}`} />
+              <LiquidHeart full={fav} className="h-5 w-5" />
             </button>
           )}
         </div>
@@ -1143,25 +1586,7 @@ function BookSheet({
         {member && (
           <>
             <p className="eyebrow mt-5">Estante</p>
-            <div className="no-scrollbar -mx-5 mt-2 flex gap-1.5 overflow-x-auto px-5">
-              {SHEET_STATUSES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  data-on={status === s}
-                  onClick={() => {
-                    setStatus(s);
-                    void run(
-                      () => setLibraryStatus(uid!, book.entry!.id, s),
-                      "Não foi possível mudar a estante.",
-                    );
-                  }}
-                  className="chip shrink-0"
-                >
-                  {STATUS_LABEL[s]}
-                </button>
-              ))}
-            </div>
+            <StatusPicker value={book.status} onChange={onStatus} className="mt-2" />
             <p className="eyebrow mt-5">Sua nota</p>
             <div className="mt-1.5 flex gap-1">
               {Array.from({ length: 5 }, (_, i) => (
@@ -1169,18 +1594,12 @@ function BookSheet({
                   key={i}
                   type="button"
                   aria-label={`${i + 1} estrela${i ? "s" : ""}`}
-                  onClick={() => {
-                    const v = stars === i + 1 ? 0 : i + 1;
-                    setStars(v);
-                    void run(
-                      () => setRating(uid!, book.entry!.id, v),
-                      "Não foi possível salvar a nota.",
-                    );
-                  }}
-                  className="press grid h-10 w-10 place-items-center text-gold"
+                  aria-pressed={i < stars}
+                  onClick={() => onRating(stars === i + 1 ? 0 : i + 1)}
+                  className="press grid h-11 w-11 place-items-center text-gold"
                 >
                   <Star
-                    className={`h-7 w-7 ${i < stars ? "fill-current" : "text-border"}`}
+                    className={`h-7 w-7 transition-colors ${i < stars ? "fill-current" : "text-border"}`}
                     strokeWidth={1.8}
                   />
                 </button>
@@ -1189,37 +1608,23 @@ function BookSheet({
           </>
         )}
 
-        <div className="mt-4 border-t border-border pt-3">
-          {confirm ? (
-            <div className="flex items-center gap-2">
-              <p className="min-w-0 flex-1 text-[13px] text-muted-foreground">
-                {!member
-                  ? "O livro será apagado deste aparelho."
-                  : isPersonalFile(book.readerId)
-                    ? "O arquivo será apagado da sua conta e deste aparelho."
-                    : "Tirar este livro da biblioteca?"}
-              </p>
-              <button
-                type="button"
-                onClick={() => setConfirm(false)}
-                className="h-10 rounded-full px-3 text-[13.5px] font-semibold text-muted-foreground"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void remove()}
-                className="press h-10 rounded-full bg-destructive px-4 text-[13.5px] font-semibold text-white disabled:opacity-60"
-              >
-                Remover
-              </button>
-            </div>
+        <div className="mt-4 border-t border-border pt-4">
+          {personal ? (
+            <HoldButton
+              onConfirm={onDeleteFile}
+              hint={
+                member
+                  ? "Segure até a barra encher. O arquivo é apagado da sua conta e deste aparelho e não dá para desfazer."
+                  : "Segure até a barra encher. O arquivo é apagado deste aparelho e não dá para desfazer."
+              }
+            >
+              <Trash2 className="h-[18px] w-[18px]" /> Segure para apagar o arquivo
+            </HoldButton>
           ) : (
             <button
               type="button"
-              onClick={() => setConfirm(true)}
-              className="flex h-10 items-center gap-2 text-[14px] font-semibold text-destructive"
+              onClick={onRemove}
+              className="press flex h-11 items-center gap-2 text-[14px] font-semibold text-destructive"
             >
               <Trash2 className="h-[17px] w-[17px]" />
               {member ? "Remover da biblioteca" : "Remover deste aparelho"}

@@ -98,7 +98,7 @@ export function CommunityTeaser({ delay = 0 }: { delay?: number }) {
                       </span>
                     </span>
                     <span className="mt-0.5 block truncate text-[14px] leading-snug">
-                      {p.spoiler ? "Contém spoiler — toque para ver" : p.text}
+                      {p.spoiler ? "Contém spoiler. Toque para ver" : p.text}
                     </span>
                   </span>
                 </Link>

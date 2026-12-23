@@ -54,7 +54,7 @@ const STEPS: Step[] = [
     title: "Ouvir o livro",
     body: "Toque em Ouvir dentro de qualquer livro:",
     tips: [
-      "Vozes naturais, que narram como gente — nada de voz robótica",
+      "Vozes naturais, que narram como gente, nada de voz robótica",
       "Ler junto: o texto acompanha a narração, frase a frase",
       "Seus arquivos usam a voz do aparelho; a natural, só se você permitir",
     ],

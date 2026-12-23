@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkCheck,
   BookmarkPlus,
@@ -22,6 +22,7 @@ import { BookConversation } from "@/components/community/book-conversation";
 import { LumiAskBar } from "@/components/lumi-ask-bar";
 import { LangTag } from "@/components/lang-tag";
 import { ShareBookSheet } from "@/components/share-book-sheet";
+import { StatusPicker } from "@/components/library/status-picker";
 import { afterPaint, flyToLibrary, playBookOpen } from "@/lib/book-motion";
 import { formatMinutes } from "@/components/home/home-screen";
 import { describeFirestoreError } from "@/lib/async-utils";
@@ -40,15 +41,29 @@ import { LUMI_PICKS } from "@/lib/editorial";
 import { bookPalette } from "@/lib/faux-books";
 import { subscribeAuth } from "@/lib/firebase";
 import { fetchBookMeta, type BookMeta } from "@/lib/google-books";
-import { addToLibrary, slugFor, subscribeLibrary, type LibraryEntry } from "@/lib/library";
+import {
+  addToLibrary,
+  removeFromLibrary,
+  restoreLibraryEntry,
+  setLibraryStatus,
+  slugFor,
+  subscribeLibrary,
+  type LibraryEntry,
+  type LibraryStatus,
+} from "@/lib/library";
+import { libraryRemovals, usePendingRemovals } from "@/lib/library-optimistic";
+import { isEpubReaderId } from "@/lib/epub-store";
+import { isPdfReaderId } from "@/lib/pdf-store";
+import { bookHead, bookPageInfo, knownCopy, resolveSlug } from "@/lib/book-seo";
 
 const SOURCES: CatalogSource[] = ["gutenberg", "wikisource", "standard", "archive"];
 
 export const Route = createFileRoute("/livro/$slug")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { title: string; author?: string; source?: CatalogSource; id?: string; cover?: string } => ({
-    title: typeof search.title === "string" ? search.title : "",
+  ): { title?: string; author?: string; source?: CatalogSource; id?: string; cover?: string } => ({
+    // Optional, so a clean /livro/<slug> link stays clean (no "?title=").
+    title: typeof search.title === "string" && search.title ? search.title : undefined,
     author: typeof search.author === "string" ? search.author : undefined,
     source: SOURCES.includes(search.source as CatalogSource)
       ? (search.source as CatalogSource)
@@ -56,60 +71,9 @@ export const Route = createFileRoute("/livro/$slug")({
     id: typeof search.id === "string" ? search.id : undefined,
     cover: typeof search.cover === "string" ? search.cover : undefined,
   }),
-  head: ({ match }) => {
-    const title =
-      (match.search as { title?: string })?.title ||
-      resolveSlug((match.params as { slug?: string })?.slug ?? "").title;
-    return {
-      meta: [
-        { title: `${title} — BookVerse` },
-        { name: "description", content: `Leia ou ouça "${title}" grátis no BookVerse.` },
-        { property: "og:title", content: `${title} — BookVerse` },
-      ],
-    };
-  },
+  head: ({ match }) => bookHead(match.search, match.params.slug),
   component: BookPage,
 });
-
-/**
- * A shared or typed link may carry only the slug (/livro/dom-casmurro).
- * Recover the real title/author from our curated lists, or un-slug it.
- */
-function resolveSlug(slug: string): { title: string; author: string } {
-  const s = decodeURIComponent(slug || "").toLowerCase();
-  if (!s) return { title: "Livro", author: "" };
-  const known: { title: string; author: string }[] = [
-    ...COLLECTIONS.flatMap((c) => c.books.map((b) => ({ title: b.title, author: b.author ?? "" }))),
-    ...LUMI_PICKS.map((p) => ({ title: p.title, author: p.author })),
-  ];
-  const hit =
-    known.find((b) => slugFor(b.title, b.author || undefined) === s) ??
-    known.find((b) => slugFor(b.title) === s) ??
-    known.find((b) => s.startsWith(slugFor(b.title) + "-"));
-  if (hit) return hit;
-  const words = s.split("-").filter(Boolean);
-  const small = new Set([
-    "de",
-    "da",
-    "do",
-    "das",
-    "dos",
-    "e",
-    "o",
-    "a",
-    "os",
-    "as",
-    "no",
-    "na",
-    "em",
-  ]);
-  return {
-    title: words
-      .map((w, i) => (i > 0 && small.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
-      .join(" "),
-    author: "",
-  };
-}
 
 /** Known reading times from our curated lists. */
 function knownMinutes(title: string): number | null {
@@ -128,7 +92,13 @@ function BookPage() {
   const { cover } = search;
   // Curated books open the copy we checked, even from a bare slug link.
   const curated = useMemo(() => curatedBook(title, author || undefined), [title, author]);
-  const pin = !(search.source && search.id) && curated ? pinnedCopy(curated) : null;
+  // Lumi picks outside the collections open their Gutenberg copy too, so
+  // their clean /livro/<slug> link (the canonical URL) shows the same book.
+  const pin = !(search.source && search.id)
+    ? curated
+      ? pinnedCopy(curated)
+      : knownCopy(title, author || undefined)
+    : null;
   const source = search.source ?? pin?.source;
   const id = search.id ?? pin?.id;
   const navigate = useNavigate();
@@ -155,15 +125,27 @@ function BookPage() {
   const [user, setUser] = useState<User | null>(null);
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
+  /** The live library answered at least once (so "not there" is known). */
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
+  // Optimistic state: shown at once, cleared when the write settles.
+  const [savedOverride, setSavedOverride] = useState<boolean | null>(null);
+  const [statusOverride, setStatusOverride] = useState<LibraryStatus | null>(null);
+  const saveSeq = useRef(0);
+  const statusSeq = useRef(0);
+  const removing = usePendingRemovals();
+  const reduce = useReducedMotion();
   const [tab, setTab] = useState<"sobre" | "fontes" | "avaliacoes" | "conversa">("sobre");
   const [expanded, setExpanded] = useState(false);
-  const [saving, setSaving] = useState(false);
   const downloads = useDownloads();
 
   useEffect(() => subscribeAuth(setUser), []);
   useEffect(() => {
+    setLibraryLoaded(false);
     if (!user || user.isAnonymous) return setLibrary([]);
-    return subscribeLibrary(user.uid, setLibrary);
+    return subscribeLibrary(user.uid, (entries) => {
+      setLibrary(entries);
+      setLibraryLoaded(true);
+    });
   }, [user]);
 
   useEffect(() => {
@@ -218,6 +200,10 @@ function BookPage() {
   const pal = bookPalette(title, author);
   const bookId = slugFor(title, author || undefined);
   const entry = useMemo(() => library.find((e) => e.id === bookId), [bookId, library]);
+  // A removal waiting for its "Desfazer" window already counts as removed.
+  const liveEntry = entry && !removing.has(entry.id) ? entry : undefined;
+  const saved = savedOverride ?? !!liveEntry;
+  const shelfStatus: LibraryStatus = statusOverride ?? liveEntry?.status ?? "quero-ler";
   const state = copy ? downloads.get(copy.key) : undefined;
   const local = copy
     ? state?.state === "done"
@@ -273,7 +259,18 @@ function BookPage() {
       });
       return;
     }
-    setSaving(true);
+    if (saved) return unsave(user.uid);
+    // Removed a moment ago and still inside "Desfazer": just cancel it.
+    if (entry && libraryRemovals.undo(entry.id)) {
+      toast.success("De volta à sua biblioteca.");
+      return;
+    }
+    // Shown as saved at once; the write goes on behind.
+    const seq = ++saveSeq.current;
+    setSavedOverride(true);
+    navigator.vibrate?.(8);
+    flyToLibrary(document.querySelector(".book3d"));
+    toast.success("Salvo na sua biblioteca.");
     try {
       await addToLibrary(
         user.uid,
@@ -284,18 +281,68 @@ function BookPage() {
           readerId,
         },
         "quero-ler",
+        // What the live library already says: skips a network read.
+        libraryLoaded ? (entry ?? null) : undefined,
       );
-      flyToLibrary(document.querySelector(".book3d"));
-      toast.success("Salvo na sua biblioteca.");
     } catch (err) {
-      toast.error(describeFirestoreError(err, "Não foi possível salvar agora."));
+      toast.error(describeFirestoreError(err, "Não foi possível salvar agora."), {
+        description: "O livro não foi adicionado. Tente de novo.",
+      });
     } finally {
-      setSaving(false);
+      if (saveSeq.current === seq) setSavedOverride(null);
     }
   }
 
+  /** Out of the library now, deleted after the "Desfazer" window. */
+  function unsave(uid: string) {
+    const current = liveEntry;
+    if (!current) return;
+    if (current.readerId && (isEpubReaderId(current.readerId) || isPdfReaderId(current.readerId))) {
+      toast("Arquivos seus são apagados pela Biblioteca.");
+      return;
+    }
+    saveSeq.current += 1;
+    setSavedOverride(null);
+    libraryRemovals.schedule(current.id, () => removeFromLibrary(uid, current.id), {
+      delayMs: 6400,
+      onError: (err) =>
+        toast.error(describeFirestoreError(err, "Não foi possível remover agora."), {
+          description: "Ele continua na sua biblioteca.",
+        }),
+    });
+    toast("Removido da biblioteca", {
+      description: title,
+      duration: 6000,
+      action: {
+        label: "Desfazer",
+        onClick: () => {
+          if (libraryRemovals.undo(current.id)) return;
+          void restoreLibraryEntry(uid, current).catch((err) =>
+            toast.error(describeFirestoreError(err, "Não foi possível devolver o livro.")),
+          );
+        },
+      },
+    });
+  }
+
+  function changeStatus(s: LibraryStatus) {
+    if (!user || user.isAnonymous) return;
+    const seq = ++statusSeq.current;
+    setStatusOverride(s);
+    setLibraryStatus(user.uid, bookId, s, libraryLoaded ? (entry ?? null) : undefined)
+      .catch((err) =>
+        toast.error(describeFirestoreError(err, "Não foi possível mudar a estante."), {
+          description: "Nada mudou: voltamos como estava.",
+        }),
+      )
+      .finally(() => {
+        if (statusSeq.current === seq) setStatusOverride(null);
+      });
+  }
+
   async function share() {
-    const url = window.location.href;
+    // The clean canonical link, without tracking or cover parameters.
+    const url = bookPageInfo(search, slug).url;
     try {
       if (navigator.share)
         await navigator.share({ title, text: `Leia "${title}" grátis no BookVerse`, url });
@@ -448,17 +495,38 @@ function BookPage() {
           <button
             type="button"
             onClick={() => void save()}
-            disabled={saving}
-            aria-label={entry ? "Na sua biblioteca" : "Salvar na biblioteca"}
+            aria-pressed={saved}
+            aria-label={saved ? "Na sua biblioteca. Toque para tirar" : "Salvar na biblioteca"}
             className="btn-ghost h-[54px] w-[54px] shrink-0 px-0"
           >
-            {entry ? (
+            {saved ? (
               <BookmarkCheck className="h-5 w-5 text-gold" />
             ) : (
               <BookmarkPlus className="h-5 w-5" />
             )}
           </button>
         </div>
+        {/* Which shelf, once it's in the library. Slides open only when the
+            person just saved it, never when the page loads. */}
+        <AnimatePresence initial={false}>
+          {saved && user && !user.isAnonymous && (
+            <motion.div
+              key="shelf"
+              initial={savedOverride && !reduce ? { height: 0, opacity: 0 } : false}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              className="overflow-hidden"
+            >
+              <StatusPicker
+                value={shelfStatus}
+                onChange={changeStatus}
+                extra={false}
+                className="mx-4 mt-3"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
         {copy === null && (
           <p className="mx-6 mt-3 text-center text-[13px] text-muted-foreground">
             Não achamos uma cópia grátis deste livro. Se você tem o arquivo, importe-o na sua
@@ -593,7 +661,7 @@ function BookPage() {
                       try {
                         await downloadBook(b);
                         flyToLibrary(document.querySelector(".book3d"));
-                        toast.success("Baixado — disponível offline.");
+                        toast.success("Baixado, disponível offline.");
                       } catch (err) {
                         toast.error(
                           err instanceof Error ? err.message : "Não foi possível baixar agora.",

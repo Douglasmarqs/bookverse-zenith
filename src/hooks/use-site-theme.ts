@@ -5,6 +5,7 @@ import {
   resolveTheme,
   type ResolvedTheme,
   type SiteTheme,
+  type ThemeOrigin,
 } from "@/lib/theme";
 
 // Every mounted consumer (switcher, ⌘K, profile…) hears about changes made
@@ -12,7 +13,11 @@ import {
 const listeners = new Set<(t: SiteTheme) => void>();
 
 /** Reactive site ambience: [preference, setPreference, resolvedAmbience]. */
-export function useSiteTheme(): [SiteTheme, (t: SiteTheme) => void, ResolvedTheme] {
+export function useSiteTheme(): [
+  SiteTheme,
+  (t: SiteTheme, origin?: ThemeOrigin) => void,
+  ResolvedTheme,
+] {
   const [theme, setThemeState] = useState<SiteTheme>("auto");
   const [resolved, setResolved] = useState<ResolvedTheme>("claro");
 
@@ -39,8 +44,9 @@ export function useSiteTheme(): [SiteTheme, (t: SiteTheme) => void, ResolvedThem
     return () => mq.removeEventListener("change", onChange);
   }, [theme]);
 
-  const setTheme = useCallback((t: SiteTheme) => {
-    applyTheme(t);
+  // `origin` is where the person tapped: the new theme spreads from there.
+  const setTheme = useCallback((t: SiteTheme, origin?: ThemeOrigin) => {
+    applyTheme(t, true, origin);
     listeners.forEach((l) => l(t));
   }, []);
 

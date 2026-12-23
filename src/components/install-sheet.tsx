@@ -187,7 +187,7 @@ function stepsFor(
             ),
           },
         ],
-        note: "Se não aparecer a opção, abra este site no Safari — é o jeito mais garantido no iPhone.",
+        note: "Se não aparecer a opção, abra este site no Safari. É o jeito mais garantido no iPhone.",
       };
     case "ios-firefox":
       return {
@@ -452,7 +452,7 @@ export function InstallSheet() {
                 <p className="mt-1 text-[13.5px] leading-snug text-muted-foreground">
                   Este navegador dentro do app (Instagram, Facebook, TikTok…) não instala sites.
                   Toque nos <b>três pontinhos</b> e em <b>Abrir no navegador</b> (ou{" "}
-                  <b>Abrir no Safari</b>) — ou copie o link:
+                  <b>Abrir no Safari</b>) ou copie o link:
                 </p>
                 <button
                   type="button"
@@ -514,7 +514,7 @@ export function InstallSheet() {
               <div className="mt-5 flex items-center gap-3 rounded-[18px] bg-surface-2 p-3.5">
                 <Lumi pose="idle" size={44} shadow={false} />
                 <p className="text-[12.5px] leading-snug text-muted-foreground">
-                  Depois, abra sempre pelo ícone na tela inicial — sua conta, biblioteca e progresso
+                  Depois, abra sempre pelo ícone na tela inicial: sua conta, biblioteca e progresso
                   continuam os mesmos.
                 </p>
               </div>

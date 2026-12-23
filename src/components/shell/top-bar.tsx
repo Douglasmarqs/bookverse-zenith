@@ -1,6 +1,8 @@
 import { useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+
+import { useScrollTucked } from "@/components/motion/use-scroll-chrome";
 
 type Fallback =
   "/" | "/perfil" | "/descobrir" | "/biblioteca" | "/ajustes" | "/indicacoes" | "/comunidade";
@@ -35,27 +37,42 @@ export function BackButton({
   );
 }
 
-/** Compact app bar: back · centered title · optional action. */
+/** Compact app bar: back · centered title · optional action. On phones it
+ * slides up out of the way while reading down the page and comes back as
+ * soon as the person scrolls up (it only moves, its space stays, so the
+ * content never jumps). */
 export function TopBar({
   title,
   fallback,
   right,
   className = "",
+  titleAs = "h1",
 }: {
   title?: ReactNode;
+  /** The page's main heading by default; "p" where the page has its own h1. */
+  titleAs?: "h1" | "p";
   fallback?: Fallback;
   right?: ReactNode;
   className?: string;
 }) {
+  const TitleTag = titleAs;
+  const tucked = useScrollTucked(72);
+  // Never hide the back button while it (or the action) has keyboard focus.
+  const [focused, setFocused] = useState(false);
   return (
     <header
-      className={`sticky top-0 z-30 -mx-1 flex items-center justify-between gap-2 bg-background/85 px-1 pb-1.5 pt-[calc(env(safe-area-inset-top)+0.5rem)] backdrop-blur-md lg:static lg:bg-transparent lg:pt-0 lg:backdrop-blur-none ${className}`}
+      data-tucked={tucked && !focused ? "" : undefined}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+      }}
+      className={`sticky top-0 z-30 -mx-1 flex items-center justify-between gap-2 bg-background/85 px-1 pb-1.5 pt-[calc(env(safe-area-inset-top)+0.5rem)] backdrop-blur-md transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] data-[tucked]:-translate-y-full lg:static lg:bg-transparent lg:pt-0 lg:backdrop-blur-none ${className}`}
     >
       <BackButton fallback={fallback} />
       {title ? (
-        <p className="min-w-0 flex-1 truncate text-center font-sans text-[16.5px] font-bold tracking-normal">
+        <TitleTag className="min-w-0 flex-1 truncate text-center font-sans text-[16.5px] font-bold leading-normal tracking-normal">
           {title}
-        </p>
+        </TitleTag>
       ) : (
         <span className="flex-1" />
       )}

@@ -27,6 +27,7 @@ import { Route as MetasRouteImport } from './routes/metas'
 import { Route as PerfilRouteImport } from './routes/perfil'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as RankingRouteImport } from './routes/ranking'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as SobreRouteImport } from './routes/sobre'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as ApiLumiRouteImport } from './routes/api/lumi'
@@ -36,6 +37,7 @@ import { Route as ComunidadeKeyRouteImport } from './routes/comunidade.$key'
 import { Route as IndicacaoIdRouteImport } from './routes/indicacao.$id'
 import { Route as LivroSlugRouteImport } from './routes/livro.$slug'
 import { Route as ReaderBookIdRouteImport } from './routes/reader.$bookId'
+import { Route as ApiBooksMetaRouteImport } from './routes/api/books.meta'
 import { Route as ApiCatalogDownloadRouteImport } from './routes/api/catalog.download'
 import { Route as ApiCatalogSearchRouteImport } from './routes/api/catalog.search'
 import { Route as ApiImportLinkRouteImport } from './routes/api/import.link'
@@ -130,6 +132,11 @@ const RankingRoute = RankingRouteImport.update({
   path: '/ranking',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SobreRoute = SobreRouteImport.update({
   id: '/sobre',
   path: '/sobre',
@@ -175,6 +182,11 @@ const ReaderBookIdRoute = ReaderBookIdRouteImport.update({
   path: '/reader/$bookId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBooksMetaRoute = ApiBooksMetaRouteImport.update({
+  id: '/api/books/meta',
+  path: '/api/books/meta',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCatalogDownloadRoute = ApiCatalogDownloadRouteImport.update({
   id: '/api/catalog/download',
   path: '/api/catalog/download',
@@ -210,6 +222,7 @@ export interface FileRoutesByFullPath {
   '/perfil': typeof PerfilRoute
   '/privacidade': typeof PrivacidadeRoute
   '/ranking': typeof RankingRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
   '/api/lumi': typeof ApiLumiRoute
@@ -219,6 +232,7 @@ export interface FileRoutesByFullPath {
   '/livro/$slug': typeof LivroSlugRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
   '/comunidade/': typeof ComunidadeIndexRoute
+  '/api/books/meta': typeof ApiBooksMetaRoute
   '/api/catalog/download': typeof ApiCatalogDownloadRoute
   '/api/catalog/search': typeof ApiCatalogSearchRoute
   '/api/import/link': typeof ApiImportLinkRoute
@@ -242,6 +256,7 @@ export interface FileRoutesByTo {
   '/perfil': typeof PerfilRoute
   '/privacidade': typeof PrivacidadeRoute
   '/ranking': typeof RankingRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
   '/api/lumi': typeof ApiLumiRoute
@@ -251,6 +266,7 @@ export interface FileRoutesByTo {
   '/livro/$slug': typeof LivroSlugRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
   '/comunidade': typeof ComunidadeIndexRoute
+  '/api/books/meta': typeof ApiBooksMetaRoute
   '/api/catalog/download': typeof ApiCatalogDownloadRoute
   '/api/catalog/search': typeof ApiCatalogSearchRoute
   '/api/import/link': typeof ApiImportLinkRoute
@@ -275,6 +291,7 @@ export interface FileRoutesById {
   '/perfil': typeof PerfilRoute
   '/privacidade': typeof PrivacidadeRoute
   '/ranking': typeof RankingRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
   '/api/lumi': typeof ApiLumiRoute
@@ -284,6 +301,7 @@ export interface FileRoutesById {
   '/livro/$slug': typeof LivroSlugRoute
   '/reader/$bookId': typeof ReaderBookIdRoute
   '/comunidade/': typeof ComunidadeIndexRoute
+  '/api/books/meta': typeof ApiBooksMetaRoute
   '/api/catalog/download': typeof ApiCatalogDownloadRoute
   '/api/catalog/search': typeof ApiCatalogSearchRoute
   '/api/import/link': typeof ApiImportLinkRoute
@@ -309,6 +327,7 @@ export interface FileRouteTypes {
     | '/perfil'
     | '/privacidade'
     | '/ranking'
+    | '/sitemap.xml'
     | '/sobre'
     | '/termos'
     | '/api/lumi'
@@ -318,6 +337,7 @@ export interface FileRouteTypes {
     | '/livro/$slug'
     | '/reader/$bookId'
     | '/comunidade/'
+    | '/api/books/meta'
     | '/api/catalog/download'
     | '/api/catalog/search'
     | '/api/import/link'
@@ -341,6 +361,7 @@ export interface FileRouteTypes {
     | '/perfil'
     | '/privacidade'
     | '/ranking'
+    | '/sitemap.xml'
     | '/sobre'
     | '/termos'
     | '/api/lumi'
@@ -350,6 +371,7 @@ export interface FileRouteTypes {
     | '/livro/$slug'
     | '/reader/$bookId'
     | '/comunidade'
+    | '/api/books/meta'
     | '/api/catalog/download'
     | '/api/catalog/search'
     | '/api/import/link'
@@ -373,6 +395,7 @@ export interface FileRouteTypes {
     | '/perfil'
     | '/privacidade'
     | '/ranking'
+    | '/sitemap.xml'
     | '/sobre'
     | '/termos'
     | '/api/lumi'
@@ -382,6 +405,7 @@ export interface FileRouteTypes {
     | '/livro/$slug'
     | '/reader/$bookId'
     | '/comunidade/'
+    | '/api/books/meta'
     | '/api/catalog/download'
     | '/api/catalog/search'
     | '/api/import/link'
@@ -406,6 +430,7 @@ export interface RootRouteChildren {
   PerfilRoute: typeof PerfilRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   RankingRoute: typeof RankingRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SobreRoute: typeof SobreRoute
   TermosRoute: typeof TermosRoute
   ApiLumiRoute: typeof ApiLumiRoute
@@ -415,6 +440,7 @@ export interface RootRouteChildren {
   LivroSlugRoute: typeof LivroSlugRoute
   ReaderBookIdRoute: typeof ReaderBookIdRoute
   ComunidadeIndexRoute: typeof ComunidadeIndexRoute
+  ApiBooksMetaRoute: typeof ApiBooksMetaRoute
   ApiCatalogDownloadRoute: typeof ApiCatalogDownloadRoute
   ApiCatalogSearchRoute: typeof ApiCatalogSearchRoute
   ApiImportLinkRoute: typeof ApiImportLinkRoute
@@ -548,6 +574,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RankingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sobre': {
       id: '/sobre'
       path: '/sobre'
@@ -611,6 +644,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReaderBookIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/books/meta': {
+      id: '/api/books/meta'
+      path: '/api/books/meta'
+      fullPath: '/api/books/meta'
+      preLoaderRoute: typeof ApiBooksMetaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/catalog/download': {
       id: '/api/catalog/download'
       path: '/api/catalog/download'
@@ -654,6 +694,7 @@ const rootRouteChildren: RootRouteChildren = {
   PerfilRoute: PerfilRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   RankingRoute: RankingRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   SobreRoute: SobreRoute,
   TermosRoute: TermosRoute,
   ApiLumiRoute: ApiLumiRoute,
@@ -663,6 +704,7 @@ const rootRouteChildren: RootRouteChildren = {
   LivroSlugRoute: LivroSlugRoute,
   ReaderBookIdRoute: ReaderBookIdRoute,
   ComunidadeIndexRoute: ComunidadeIndexRoute,
+  ApiBooksMetaRoute: ApiBooksMetaRoute,
   ApiCatalogDownloadRoute: ApiCatalogDownloadRoute,
   ApiCatalogSearchRoute: ApiCatalogSearchRoute,
   ApiImportLinkRoute: ApiImportLinkRoute,

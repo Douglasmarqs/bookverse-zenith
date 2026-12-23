@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 import { FauxCover } from "@/components/faux-cover";
 import { fauxBookFor } from "@/lib/faux-books";
+import { coverAlt } from "@/lib/seo";
 
 /**
  * A book's cover: the generated "capa viva" art underneath, the real artwork
@@ -17,6 +18,7 @@ export function BookArt({
   showText = true,
   eager = false,
   live = false,
+  decorative = false,
 }: {
   title: string;
   author?: string;
@@ -30,8 +32,14 @@ export function BookArt({
    * and the page block showing on its side, and sways with scroll speed.
    */
   live?: boolean;
+  /** The title is right beside it: alt="" so screen readers don't say it twice. */
+  decorative?: boolean;
 }) {
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
+  // One text alternative per cover: on the real image while it is there,
+  // else on the generated art underneath.
+  const showsImage = Boolean(cover) && state !== "error";
+  const label = decorative ? "" : coverAlt(title, author);
   const art = (
     <div
       className={`relative aspect-[2/3] overflow-hidden rounded-[4px_8px_8px_4px] ${
@@ -41,12 +49,14 @@ export function BookArt({
       <FauxCover
         book={fauxBookFor(title, author)}
         showText={showText}
+        decorative={decorative || showsImage}
+        label={label}
         className="absolute inset-0 h-full w-full"
       />
-      {cover && state !== "error" && (
+      {showsImage && cover && (
         <img
           src={cover}
-          alt=""
+          alt={label}
           loading={eager ? "eager" : "lazy"}
           decoding="async"
           onLoad={() => setState("ok")}

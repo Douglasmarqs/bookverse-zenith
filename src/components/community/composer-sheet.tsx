@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronLeft, Eye, EyeOff, Search, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
@@ -19,7 +19,38 @@ import {
 import { subscribeLibrary, type LibraryEntry } from "@/lib/library";
 import { subscribeReadingProgress, type StoredReadingProgress } from "@/lib/reader-store";
 import { workKey } from "@/lib/works";
+import { SaveStatus } from "@/components/save-status";
+import { useAutosave } from "@/hooks/use-autosave";
+import { useKeepFocusedVisible, useKeyboardInset } from "@/hooks/use-keyboard-inset";
+import { useSheetDrag } from "@/hooks/use-sheet-drag";
+import type { SaveState } from "@/lib/save-status";
 import { KIND_ICON, KIND_TINT } from "./kinds";
+
+const DRAFT_PREFIX = "bookverse:community-draft:";
+
+interface Draft {
+  kind: PostKind;
+  text: string;
+  chapter: string;
+}
+
+function readDraft(key: string): Draft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_PREFIX + key) ?? "null") as Draft | null;
+    return d && typeof d.text === "string" && d.text.trim() ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(key: string, d: Draft) {
+  try {
+    if (d.text.trim()) localStorage.setItem(DRAFT_PREFIX + key, JSON.stringify(d));
+    else localStorage.removeItem(DRAFT_PREFIX + key);
+  } catch {
+    throw new Error("Não foi possível guardar o rascunho neste aparelho.");
+  }
+}
 
 export interface ComposerBook {
   title: string;
@@ -31,7 +62,7 @@ const KINDS: PostKind[] = ["comentario", "pergunta", "trecho", "recomendacao"];
 
 const PLACEHOLDER: Record<PostKind, string> = {
   comentario: "O que você está achando? Um personagem, uma cena, o final…",
-  pergunta: "Pergunte aos outros leitores — sobre a história, o autor, o contexto…",
+  pergunta: "Pergunte aos outros leitores sobre a história, o autor, o contexto…",
   trecho: "Cole ou escreva o trecho que te marcou",
   recomendacao: "Por que quem gostou deste livro vai gostar do outro?",
 };
@@ -70,6 +101,10 @@ export function ComposerSheet({
   const [filter, setFilter] = useState("");
   const [library, setLibrary] = useState<LibraryEntry[] | null>(null);
   const [progress, setProgress] = useState<StoredReadingProgress[]>([]);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const sheet = useSheetDrag(() => close());
+  const kb = useKeyboardInset(open);
+  useKeepFocusedVisible(sheet.sheetRef, { enabled: open });
 
   useEffect(() => {
     if (!open) return;
@@ -78,6 +113,36 @@ export function ComposerSheet({
     setChapter(initial?.chapter ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Drafts: what you type is kept on this device, per book, until published.
+  const draftKey = book ? communityBook(book).key : null;
+  const [restoredFor, setRestoredFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || !draftKey) return;
+    const d = readDraft(draftKey);
+    // A quote brought from the reader wins, unless the draft already holds it.
+    const fromReader = initial?.text?.trim();
+    if (d && (!fromReader || d.text.includes(fromReader))) {
+      setKind(d.kind);
+      setText(d.text);
+      setChapter(d.chapter);
+    }
+    setRestoredFor(draftKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, draftKey]);
+  const draftValue = JSON.stringify({ kind, text, chapter });
+  const draft = useAutosave({
+    value: draftValue,
+    initial: draftValue,
+    enabled: open && !!draftKey && restoredFor === draftKey,
+    resetKey: draftKey,
+    delay: 600,
+    save: async (v) => {
+      if (draftKey) writeDraft(draftKey, JSON.parse(v) as Draft);
+    },
+  });
+  // The button says "Publicando…"; this line shows the draft or a failed publish.
+  const status: SaveState = publishError ? { kind: "error", message: publishError } : draft.state;
 
   useEffect(() => {
     if (!open) return;
@@ -143,6 +208,9 @@ export function ComposerSheet({
   }, [pairTitle, library, book]);
 
   function close() {
+    void draft.flush().catch(() => {});
+    setPublishError(null);
+    setRestoredFor(null);
     onClose();
     setPicked(null);
     setFilter("");
@@ -158,6 +226,7 @@ export function ComposerSheet({
       return;
     }
     setBusy(true);
+    setPublishError(null);
     try {
       await createPost(me, {
         book,
@@ -171,12 +240,20 @@ export function ComposerSheet({
       });
       toast.success("Publicado na comunidade.");
       const key = communityBook(book).key;
+      await draft.flush().catch(() => {});
+      try {
+        localStorage.removeItem(DRAFT_PREFIX + key);
+      } catch {
+        /* private mode */
+      }
+      setRestoredFor(null);
       setText("");
       setChapter("");
       close();
       onPosted?.(key);
     } catch (err) {
-      toast.error(describeFirestoreError(err, "Não foi possível publicar agora."));
+      // Shown next to the button (the draft stays on this device).
+      setPublishError(describeFirestoreError(err, "Não foi possível publicar agora."));
     } finally {
       setBusy(false);
     }
@@ -195,15 +272,23 @@ export function ComposerSheet({
             {...backdropClose(close)}
           />
           <motion.div
+            ref={sheet.sheetRef}
             role="dialog"
             aria-label="Escrever na comunidade"
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ type: "spring", stiffness: 380, damping: 36 }}
-            className="fixed inset-x-0 bottom-0 z-[81] mx-auto max-h-[92dvh] w-full max-w-[560px] overflow-y-auto overscroll-contain rounded-t-[30px] bg-card px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 text-foreground shadow-2xl lg:bottom-6 lg:rounded-[30px]"
+            {...sheet.presence}
+            style={{
+              y: sheet.y,
+              // Typing on a phone: sit on the keyboard, not behind it.
+              ...(kb.inset ? { bottom: kb.inset, maxHeight: Math.max(260, kb.height - 12) } : null),
+            }}
+            className="fixed inset-x-0 bottom-0 z-[81] mx-auto max-h-[92dvh] w-full max-w-[560px] overflow-y-auto overscroll-contain rounded-t-[30px] bg-card px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-foreground shadow-2xl lg:bottom-6 lg:rounded-[30px]"
           >
-            <div className="mx-auto mb-3 h-[5px] w-10 rounded-full bg-foreground/15" />
+            <div
+              {...sheet.handleProps}
+              className="-mx-5 -mb-3 flex h-11 cursor-grab items-start justify-center pt-3 active:cursor-grabbing"
+            >
+              <span className="h-[5px] w-10 rounded-full bg-foreground/15" />
+            </div>
 
             {!book ? (
               <>
@@ -214,7 +299,7 @@ export function ComposerSheet({
                   <CloseBtn onClick={close} />
                 </div>
                 <p className="mt-1 text-[13px] text-muted-foreground">
-                  Qualquer livro da sua biblioteca — do catálogo ou um EPUB/PDF seu. A conversa é a
+                  Qualquer livro da sua biblioteca, do catálogo ou um EPUB/PDF seu. A conversa é a
                   mesma para todas as edições.
                 </p>
                 <label className="mt-4 flex h-11 items-center gap-2 rounded-full bg-secondary px-4">
@@ -338,9 +423,17 @@ export function ComposerSheet({
                     kind === "trecho" ? "font-display italic" : ""
                   }`}
                 />
-                <p className="mt-1 text-right text-[11px] text-faint">
-                  {text.length}/{POST_MAX}
-                </p>
+                <div className="mt-1 flex items-center gap-2">
+                  <SaveStatus
+                    state={status}
+                    where="device"
+                    onRetry={publishError ? () => void publish() : undefined}
+                    className="flex-1 text-muted-foreground"
+                  />
+                  <p className="shrink-0 text-right text-[11px] text-faint">
+                    {text.length}/{POST_MAX}
+                  </p>
+                </div>
 
                 {kind === "recomendacao" && (
                   <div className="mt-1 rounded-[18px] p-3" style={{ background: "var(--mint)" }}>

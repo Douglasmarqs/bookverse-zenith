@@ -425,7 +425,18 @@ async function proxyOne(
         { status: 413 },
       );
     }
-    return new Response(r.body, {
+    // Content-Length can be missing or wrong: count the bytes as they pass.
+    let got = 0;
+    const capped = r.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, c) {
+          got += chunk.byteLength;
+          if (got > MAX_BYTES) c.error(new Error("too large"));
+          else c.enqueue(chunk);
+        },
+      }),
+    );
+    return new Response(capped, {
       headers: {
         "Content-Type": "application/epub+zip",
         "X-Content-Type-Options": "nosniff",
