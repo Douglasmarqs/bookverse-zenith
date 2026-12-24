@@ -43,6 +43,7 @@ export function PdfPullSheet({
   onReadingMode,
   onAsk,
   onDisplaySettings,
+  onListen,
   hidden,
 }: {
   hasReadingMode: boolean;
@@ -51,6 +52,8 @@ export function PdfPullSheet({
   onReadingMode: () => void;
   onAsk: (topic: "question" | "translation" | "summary", prompt?: string) => void;
   onDisplaySettings: () => void;
+  /** Read this page aloud (PDFs with text). */
+  onListen?: () => void;
   hidden: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -144,12 +147,11 @@ export function PdfPullSheet({
               <div className="mt-3 flex gap-3 rounded-[18px] bg-accent-soft p-3.5">
                 <Info className="mt-0.5 h-[18px] w-[18px] shrink-0 text-gold" />
                 <div className="min-w-0 text-[13px] leading-snug">
-                  <p className="font-semibold">Você está no modo página</p>
+                  <p className="font-semibold">Você está nas páginas originais</p>
                   <p className="mt-0.5 text-muted-foreground">
-                    Ele mostra a página original do PDF.{" "}
                     {hasReadingMode
-                      ? "Fonte, temas, tamanho da letra e estilo de virar página ficam no Modo leitura."
-                      : "Este PDF é escaneado (só imagem), então fonte e temas não se aplicam a ele."}
+                      ? "Dá para marcar, anotar, buscar e ouvir aqui mesmo. Fonte, tamanho da letra e espaçamento ficam no Modo leitura."
+                      : "Este PDF é escaneado (só imagem): fonte e busca não se aplicam, mas dá para marcar áreas da página."}
                   </p>
                   {hasReadingMode && (
                     <button
@@ -224,7 +226,7 @@ export function PdfPullSheet({
                   }}
                   className="flex h-12 items-center justify-center gap-2 rounded-[16px] bg-surface-2 text-[13.5px] font-semibold"
                 >
-                  <SlidersHorizontal className="h-4 w-4" /> Brilho e margens
+                  <SlidersHorizontal className="h-4 w-4" /> Papel e brilho
                 </button>
                 <button
                   type="button"
@@ -236,6 +238,18 @@ export function PdfPullSheet({
                 >
                   <BookOpen className="h-4 w-4" /> Efeito de folha
                 </button>
+                {onListen && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      onListen();
+                    }}
+                    className="col-span-2 flex h-12 items-center justify-center gap-2 rounded-[16px] bg-surface-2 text-[13.5px] font-semibold"
+                  >
+                    <Headphones className="h-4 w-4" /> Ouvir a partir desta página
+                  </button>
+                )}
               </div>
             </motion.div>
           </>

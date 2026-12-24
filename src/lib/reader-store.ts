@@ -74,6 +74,8 @@ export interface ReadingProgress {
   chapterCount?: number;
   pageIndex?: number;
   pageCount?: number;
+  /** PDFs on their original pages: the PDF page shown (1-based). */
+  pdfPage?: number;
   /** Chapters explicitly confirmed by the reader. Keeping the ids in the
    * progress document makes the completion reward idempotent across reloads
    * and devices; merely jumping through the table of contents never counts
