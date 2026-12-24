@@ -9,10 +9,11 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
+import { SITE_USER_AGENT } from "../lib/site";
 import { isPrivateAddress } from "./net-guard";
 
 const MAX_BYTES = 60 * 1024 * 1024;
-const UA = "BookVerse/1.0 (+https://bookverse-zenith.vercel.app)";
+const UA = SITE_USER_AGENT;
 
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 

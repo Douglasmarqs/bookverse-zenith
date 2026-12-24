@@ -57,3 +57,24 @@ progresso é mantido.
 npm install
 GOOGLE_API_KEY=... npm run dev   # http://localhost:8080
 ```
+
+## 5. Domínio próprio
+
+Nesta ordem, para o login não parar em nenhum momento:
+
+1. Registre o domínio e adicione as duas formas dele (com e sem `www`) em
+   **Vercel → Settings → Domains**. Escolha uma como principal; a outra
+   redireciona. Crie no registrador os registros DNS que a Vercel mostrar.
+2. **Firebase → Authentication → Settings → Authorized domains**: adicione as
+   duas formas.
+3. **Google Cloud → Credentials → cliente OAuth da Web**: em *URIs de
+   redirecionamento autorizados*, adicione `https://DOMINIO/__/auth/handler`
+   (o domínio principal). Sem isso o login do Google falha no domínio novo.
+4. **Google Cloud → Credentials → chave de API do Firebase**: se ela tiver
+   restrição por site, inclua o domínio novo.
+5. Só então troque `SITE_URL` em `src/lib/site.ts`, `public/robots.txt` e
+   `public/llms.txt` (um teste falha se um deles ficar para trás) e publique.
+
+O endereço `bookverse-zenith.vercel.app` continua funcionando, com um convite
+para o novo. Não o redirecione: quem lê sem conta tem os livros guardados no
+navegador, presos àquele endereço, e ficaria sem eles.

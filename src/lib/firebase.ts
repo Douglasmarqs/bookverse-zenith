@@ -34,6 +34,8 @@ import {
 } from "firebase/firestore";
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from "firebase/storage";
 
+import { authDomainFor } from "./site-address";
+
 declare const __FIREBASE_API_KEY__: string;
 
 /** Local development only: `VITE_FIREBASE_EMULATORS=1 npm run dev` talks
@@ -47,7 +49,7 @@ const firebaseConfig = {
     : typeof __FIREBASE_API_KEY__ !== "undefined"
       ? __FIREBASE_API_KEY__
       : "",
-  authDomain: "bookverse-8147a.firebaseapp.com",
+  authDomain: authDomainFor(typeof window === "undefined" ? undefined : window.location.hostname),
   projectId: "bookverse-8147a",
   storageBucket: "bookverse-8147a.firebasestorage.app",
   messagingSenderId: "444153208139",

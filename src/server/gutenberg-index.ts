@@ -7,6 +7,7 @@
 import { gunzipSync } from "node:zlib";
 
 import { cleanTitle, niceAuthor, norm, type CatalogBook } from "@/lib/catalog-shared";
+import { SITE_USER_AGENT } from "@/lib/site";
 
 interface Row {
   id: string;
@@ -25,7 +26,7 @@ const FEEDS = [
   "https://gutenberg.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz",
   "https://aleph.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz",
 ];
-const UA = "BookVerse/1.0 (+https://bookverse-zenith.vercel.app)";
+const UA = SITE_USER_AGENT;
 const TTL = 24 * 60 * 60 * 1000;
 
 let cache: { at: number; rows: Promise<Row[]> } | null = null;

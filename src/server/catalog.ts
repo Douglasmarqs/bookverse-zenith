@@ -20,10 +20,11 @@ import {
   type CatalogSource,
 } from "@/lib/catalog-shared";
 import { normalizeLang } from "@/lib/book-language";
+import { SITE_USER_AGENT } from "@/lib/site";
 
 export type { CatalogBook, CatalogSource };
 
-const UA = "BookVerse/1.0 (+https://bookverse-zenith.vercel.app)";
+const UA = SITE_USER_AGENT;
 const DEADLINE_MS = 6500;
 
 async function fetchJson<T>(url: string, ms = DEADLINE_MS): Promise<T | null> {

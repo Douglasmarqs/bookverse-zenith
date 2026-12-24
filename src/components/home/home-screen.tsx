@@ -49,6 +49,7 @@ import { subscribeUserProfile, type UserProfile } from "@/lib/user-profile";
 import { CommunityTeaser } from "@/components/community/home-teaser";
 import { LargeTitle } from "@/components/shell/large-title";
 import { LivingShelf } from "@/components/home/living-shelf";
+import { NewAddressNotice } from "@/components/home/new-address-notice";
 import { useStaggerOnce, type StaggerProps } from "@/hooks/use-stagger-once";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -268,6 +269,8 @@ export function HomeScreen({ user }: { user: User | null }) {
           {subtitle}
         </p>
       </motion.header>
+
+      <NewAddressNotice hasLocalOnlyBooks={guest && device.length > 0} />
 
       {/* Estante viva: the hour's light and the book being read. */}
       <motion.div {...rise(0.03)} className="mt-4 lg:mt-6">

@@ -85,6 +85,9 @@ self.addEventListener("fetch", (event) => {
   // Library, Gutenberg, etc.) — those already have their own retry/
   // fallback logic in the app, doubling up here would only confuse it.
   if (url.origin !== self.location.origin) return;
+  // Google sign-in pages (/__/auth/…) carry one-time codes in their
+  // address: they always go to the network and never into the cache.
+  if (url.pathname.startsWith("/__/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
