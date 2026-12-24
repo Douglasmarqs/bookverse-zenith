@@ -46,6 +46,8 @@ export interface PdfRegionHighlight {
   width: number;
   height: number;
   color: HighlightColor;
+  /** Optional note, like a text highlight's. */
+  note?: string;
   createdAt: number;
 }
 
@@ -140,6 +142,43 @@ export async function removePdfRegionHighlight(
     setDoc(r, { pdfRegions }, { merge: true }),
     WRITE_TIMEOUT_MS,
     "Não foi possível remover esta marcação agora. Tente novamente.",
+  );
+}
+
+/** Changes a page-area mark's colour and/or note. */
+export async function updatePdfRegion(
+  uid: string,
+  bookId: string,
+  regionId: string,
+  patch: Partial<Pick<PdfRegionHighlight, "color" | "note">>,
+): Promise<void> {
+  const r = ref(uid, bookId);
+  if (!r) throw new Error("O login não está disponível neste ambiente agora.");
+  const current = await readCurrent(uid, bookId);
+  const pdfRegions = current.pdfRegions.map((region) =>
+    region.id === regionId ? { ...region, ...patch } : region,
+  );
+  await withDeadline(
+    setDoc(r, { pdfRegions }, { merge: true }),
+    WRITE_TIMEOUT_MS,
+    "Não foi possível atualizar esta marcação agora. Tente novamente.",
+  );
+}
+
+/** Puts back a page-area mark that was just removed ("Desfazer"). */
+export async function restorePdfRegion(
+  uid: string,
+  bookId: string,
+  region: PdfRegionHighlight,
+): Promise<void> {
+  const r = ref(uid, bookId);
+  if (!r) throw new Error("O login não está disponível neste ambiente agora.");
+  const current = await readCurrent(uid, bookId);
+  if (current.pdfRegions.some((x) => x.id === region.id)) return;
+  await withDeadline(
+    setDoc(r, { pdfRegions: [...current.pdfRegions, region] }, { merge: true }),
+    WRITE_TIMEOUT_MS,
+    "Não foi possível desfazer agora. Tente novamente.",
   );
 }
 

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import {
+  FileText,
   BookOpenText,
   ChevronRight,
   CloudRain,
@@ -48,6 +49,8 @@ interface Props {
   initialTab?: Tab;
   /** The book is printed in an older spelling, so offer today's. */
   oldSpelling?: boolean;
+  /** PDFs: switch to the PDF's own pages (layout, images, tables). */
+  onOriginalPages?: () => void;
 }
 
 export const READER_THEMES: { value: ReaderTheme; label: string; bg: string; fg: string }[] = [
@@ -191,6 +194,7 @@ export function ReaderSettingsPanel({
   theme,
   initialTab = "aparencia",
   oldSpelling = false,
+  onOriginalPages,
 }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const dark = isDark(theme.bg);
@@ -510,6 +514,20 @@ export function ReaderSettingsPanel({
                     "Esconde tudo, só o texto",
                     toggle(!!settings.focusMode, (v) => onChange({ focusMode: v }), "Modo foco"),
                   )}
+                  {onOriginalPages &&
+                    row(
+                      FileText,
+                      "Páginas originais",
+                      "O PDF como foi feito: imagens, tabelas e diagramação",
+                      <button
+                        type="button"
+                        onClick={onOriginalPages}
+                        className="h-8 shrink-0 rounded-full px-3.5 text-[13.5px] font-semibold"
+                        style={{ background: c.surface2 }}
+                      >
+                        Ver
+                      </button>,
+                    )}
                 </div>
 
                 <p
