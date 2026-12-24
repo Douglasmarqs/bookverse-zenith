@@ -48,6 +48,7 @@ import { useRitual } from "@/lib/ritual";
 import { subscribeUserProfile, type UserProfile } from "@/lib/user-profile";
 import { CommunityTeaser } from "@/components/community/home-teaser";
 import { LargeTitle } from "@/components/shell/large-title";
+import { LivingShelf } from "@/components/home/living-shelf";
 import { useStaggerOnce, type StaggerProps } from "@/hooks/use-stagger-once";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -120,7 +121,9 @@ export function HomeScreen({ user }: { user: User | null }) {
         author: d.author,
         cover: null,
         readerId: d.id,
-        status: p ? "lendo" : "quero-ler",
+        // Finishing the last chapter marks the book as read on this device
+        // too, so it leaves "Continuar lendo" like it does for members.
+        status: p?.bookCompletionRecorded ? "concluido" : p ? "lendo" : "quero-ler",
       };
     });
     setProgress(prog);
@@ -266,9 +269,20 @@ export function HomeScreen({ user }: { user: User | null }) {
         </p>
       </motion.header>
 
+      {/* Estante viva: the hour's light and the book being read. */}
+      <motion.div {...rise(0.03)} className="mt-4 lg:mt-6">
+        <LivingShelf
+          hour={hour}
+          library={library}
+          current={current?.entry}
+          ratio={progressRatio(current?.progress)}
+          picks={picks.slice(1, 4)}
+        />
+      </motion.div>
+
       <LumiTour uid={uid} guest={guest} ready={onboarded !== null} />
 
-      <div className="mt-5 grid gap-3 lg:mt-8 xl:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] lg:gap-5">
+      <div className="mt-3 grid gap-3 lg:mt-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] lg:gap-5">
         {/* Continue: the one highlighted action when a book is open. */}
         <motion.div {...rise(0.06)} className="min-w-0">
           {library === null ? (
