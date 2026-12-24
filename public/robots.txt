@@ -1,4 +1,4 @@
-# BookVerse: https://bookverse-zenith.vercel.app
+# BookVerse: https://meubookverse.com.br
 # Public pages (home, Explorar, book pages, about and legal pages) are open.
 # The reader, the API and each person's own pages are not for search engines
 # (they also carry <meta name="robots" content="noindex">).
@@ -21,4 +21,4 @@ Disallow: /indicacao/
 Disallow: /comunidade
 Disallow: /ranking
 
-Sitemap: https://bookverse-zenith.vercel.app/sitemap.xml
+Sitemap: https://meubookverse.com.br/sitemap.xml

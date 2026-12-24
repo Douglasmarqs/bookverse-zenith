@@ -5,7 +5,7 @@
  * public/llms.txt, which are static files; site-address.test.ts fails while
  * they disagree). DEPLOY.md has the whole checklist.
  */
-export const SITE_URL = "https://bookverse-zenith.vercel.app";
+export const SITE_URL = "https://meubookverse.com.br";
 
 /** The address the app was born with. It keeps working after a move. */
 export const LEGACY_HOST = "bookverse-zenith.vercel.app";
