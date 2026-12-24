@@ -3469,3 +3469,100 @@ select:focus-visible {
 .ls-done {
   min-height: 86%;
 }
+
+/* ——— PDF text layer (components/reader/pdf-text-layer.ts) ———————————————
+   pdf.js places each piece of text as a transparent span exactly over the
+   printed words, so the original page can be selected and highlighted.
+   Adapted from pdf.js's own viewer styles. */
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: clip;
+  text-align: initial;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: transparent;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.pdf-text-layer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.pdf-text-layer > :not(.markedContent),
+.pdf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-text-layer .markedContent {
+  display: contents;
+}
+.pdf-text-layer ::selection {
+  background: rgb(255 77 26 / 0.28);
+  color: transparent;
+}
+.pdf-text-layer br::selection {
+  background: transparent;
+}
+.pdf-text-layer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pdf-text-layer.selecting .endOfContent {
+  top: 0;
+}
+/* Phones: the reader's own long-press selection (no system loupe/menu). */
+@media (pointer: coarse) {
+  .pdf-text-layer :is(span, br) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+/* A search result glows on the page for a moment. */
+.pdf-search-flash {
+  background: rgb(255 224 102 / 0.55);
+  box-shadow: 0 0 0 2px rgb(255 77 26 / 0.85);
+  mix-blend-mode: multiply;
+  animation: pdf-search-flash 3.4s var(--ease-out) both;
+}
+@keyframes pdf-search-flash {
+  0% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+  12%,
+  75% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdf-search-flash {
+    animation: none;
+  }
+}

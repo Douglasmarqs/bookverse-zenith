@@ -76,6 +76,8 @@ import {
   uploadPdfBookToCloud,
   type PdfBook,
 } from "@/lib/pdf-store";
+import { pdfPageOfChapter } from "@/lib/pdf-text-map";
+import { setPdfMode, usePdfMode } from "@/lib/pdf-mode";
 import {
   loadProgressRemote,
   loadProgressLocal,
@@ -125,9 +127,10 @@ import { toast } from "sonner";
 import { describeFirestoreError } from "@/lib/async-utils";
 import { ReaderPageSkeleton } from "@/components/reader-page-skeleton";
 import { PdfPageViewer } from "@/components/reader/pdf-page-viewer";
-import { usePdfMode } from "@/lib/pdf-mode";
 import { LumiFace } from "@/components/brand/lumi";
 import { ChapterToast, type ChapterToastData } from "@/components/reader/chapter-toast";
+import { PassageActionBar, type PassageAction } from "@/components/reader/passage-action-bar";
+import { passageBarAtTop } from "@/components/reader/passage-bar-position";
 import { humanize } from "@/lib/chapter-title";
 import { ReaderPullSheet, type PullSheetAsk } from "@/components/reader/reader-pull-sheet";
 import { ensureBookInCloud } from "@/lib/cloud-heal";
@@ -849,6 +852,23 @@ type SelectedPassage = {
 
 function ReaderPage({ uid, book }: { uid: string; book: Book }) {
   const router = useRouter();
+  // A PDF in Modo leitura: each "chapter" is one page of the PDF, so the
+  // reader speaks of pages ("Pág. 12"), not chapters ("Cap. XII").
+  const pdfPageNumbers = useMemo(() => {
+    if (!isPdfReaderId(book.id)) return null;
+    const pages = book.chapters.map((c) => pdfPageOfChapter(c.id));
+    return pages.length && pages.every((n) => n !== null) ? (pages as number[]) : null;
+  }, [book]);
+  const unitShort = useCallback(
+    (i: number) =>
+      pdfPageNumbers ? `Pág. ${pdfPageNumbers[i] ?? i + 1}` : `Cap. ${romanize(i + 1)}`,
+    [pdfPageNumbers],
+  );
+  const unitLong = useCallback(
+    (i: number) =>
+      pdfPageNumbers ? `Página ${pdfPageNumbers[i] ?? i + 1}` : `Capítulo ${romanize(i + 1)}`,
+    [pdfPageNumbers],
+  );
   const [settings, setSettings] = useState<ReaderSettings>(DEFAULT_SETTINGS);
   const [chapterIndex, setChapterIndex] = useState(0);
   const [scrollRatio, setScrollRatio] = useState(0);
@@ -1245,7 +1265,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       const pct = Math.round(bookMap.toFraction(ch, ratio) * 100);
       toast(`Você leu em outro aparelho`, {
         id: "progress-elsewhere",
-        description: `Parou no capítulo ${romanize(ch + 1)}, ${pct}% do livro.`,
+        description: `Parou ${pdfPageNumbers ? `na página ${pdfPageNumbers[ch] ?? ch + 1}` : `no capítulo ${romanize(ch + 1)}`}, ${pct}% do livro.`,
         duration: 12000,
         action: { label: "Ir para lá", onClick: () => jumpToRef.current(ch, ratio) },
       });
@@ -1259,7 +1279,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       window.removeEventListener("focus", onVisible);
       window.removeEventListener("online", onVisible);
     };
-  }, [hydrated, book.id, book.chapters.length, bookMap]);
+  }, [hydrated, book.id, book.chapters.length, bookMap, pdfPageNumbers]);
 
   /** Reaching the end records the chapter once and advances immediately.
    * Chapter indices are persisted with progress, making reloads, back/next
@@ -2207,6 +2227,8 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     // Restoring where you stopped isn't "a new chapter" — the resume card
     // covers the opening.
     if (Date.now() - openedAtRef.current < 2000) return;
+    // A PDF page isn't a chapter: no note on every page turn.
+    if (pdfPageNumbers) return;
     setControlsVisible(false);
     setResumeCard(null);
     const words = chapterWords[chapterIndex] ?? 0;
@@ -2237,12 +2259,13 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
     if (!hydrated) return;
     rememberLastBook(book.id, book.title, book.author, {
       progress: overallProgress,
-      chapter: `Cap. ${romanize(chapterIndex + 1)}`,
+      chapter: unitShort(chapterIndex),
       chapterMinutesLeft: minutesLeftInChapter,
       bookMinutesLeft: minutesLeftInBook,
       ...(book.cover && !book.cover.startsWith("data:") ? { cover: book.cover } : {}),
     });
   }, [
+    unitShort,
     hydrated,
     book.id,
     book.title,
@@ -2462,7 +2485,9 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       chapterExcerpt: passage.context,
       selectedText: passage.text,
       topic,
-      positionLabel: `Capítulo ${chapterIndex + 1} de ${book.chapters.length}`,
+      positionLabel: pdfPageNumbers
+        ? unitLong(chapterIndex)
+        : `Capítulo ${chapterIndex + 1} de ${book.chapters.length}`,
       initialPrompt: `${action} o trecho selecionado, considerando o contexto da leitura.`,
     });
     window.getSelection()?.removeAllRanges();
@@ -2514,7 +2539,9 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
       bookTitle: book.title,
       bookAuthor: book.author,
       chapterTitle: chapter.title,
-      positionLabel: `Capítulo ${chapterIndex + 1} de ${book.chapters.length}`,
+      positionLabel: pdfPageNumbers
+        ? unitLong(chapterIndex)
+        : `Capítulo ${chapterIndex + 1} de ${book.chapters.length}`,
     };
     if (typeof ask === "object") {
       openLumiPanel({ ...base, topic: "question", chapterExcerpt: here, initialPrompt: ask.free });
@@ -2997,11 +3024,15 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           <div className="min-w-0 flex-1 text-center">
             <p className="truncate text-[15px] font-bold leading-tight lg:hidden">{book.title}</p>
             <p className="mt-0.5 truncate text-xs lg:hidden" style={{ color: chrome.muted }}>
-              Cap. {romanize(chapterIndex + 1)} · {chapter.title}
+              {pdfPageNumbers
+                ? unitLong(chapterIndex)
+                : `${unitShort(chapterIndex)} · ${chapter.title}`}
             </p>
             <p className="hidden truncate text-sm lg:block" style={{ color: theme.muted }}>
-              <b style={{ color: theme.fg }}>{book.title}</b> · Cap. {romanize(chapterIndex + 1)} ·{" "}
-              {chapter.title}
+              <b style={{ color: theme.fg }}>{book.title}</b> ·{" "}
+              {pdfPageNumbers
+                ? unitLong(chapterIndex)
+                : `${unitShort(chapterIndex)} · ${chapter.title}`}
             </p>
           </div>
           {!guest && (
@@ -3031,7 +3062,9 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                   bookAuthor: book.author,
                   chapterTitle: chapter.title,
                   chapterExcerpt: chapter.paragraphs.slice(0, 3).join(" "),
-                  positionLabel: `Capítulo ${chapterIndex + 1} de ${book.chapters.length}`,
+                  positionLabel: pdfPageNumbers
+                    ? unitLong(chapterIndex)
+                    : `Capítulo ${chapterIndex + 1} de ${book.chapters.length}`,
                   topic: "question",
                 })
               }
@@ -3199,12 +3232,15 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             }}
           >
             <header className="mb-[22px] mt-2 text-center" style={{ breakInside: "avoid" }}>
-              <p
-                className="text-[10.5px] font-semibold uppercase tracking-[0.22em]"
-                style={{ color: theme.muted, fontFamily: "var(--font-sans)" }}
-              >
-                Capítulo {romanize(chapterIndex + 1)}
-              </p>
+              {/* A PDF page's title is already "Página N": no label above it. */}
+              {!pdfPageNumbers && (
+                <p
+                  className="text-[10.5px] font-semibold uppercase tracking-[0.22em]"
+                  style={{ color: theme.muted, fontFamily: "var(--font-sans)" }}
+                >
+                  {unitLong(chapterIndex)}
+                </p>
+              )}
               <h1
                 className="mt-2.5 text-[1.5em] italic leading-[1.15] tracking-[-0.01em]"
                 style={{ color: theme.fg, fontFamily: "inherit", fontWeight: 400 }}
@@ -3351,7 +3387,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               setSheetSignal((n) => n + 1);
             }}
             progress={overallProgress}
-            chapterLabel={`Cap. ${romanize(chapterIndex + 1)}`}
+            chapterLabel={unitShort(chapterIndex)}
             chapterTitle={chapter.title}
             detail={
               settings.mode === "paginated" && chapterPageTotal > 0
@@ -3428,265 +3464,150 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           {(selectedPassage || activeHighlight) &&
             !selAdjusting &&
             (() => {
-              const r = selectedPassage?.rect;
               const vh = typeof window !== "undefined" ? window.innerHeight : 800;
-              const tall = !activeHighlight;
               // Docked to the screen edge, never on top of the passage — and
               // never fighting the iPhone's own Copy/Translate menu, which
               // sits right next to the selection.
-              const barH = 172;
-              // Bottom unless the passage reaches into it and the top is free.
-              const atTop = r ? r.bottom > vh - barH - 28 && r.top > barH + 70 : false;
+              const atTop = passageBarAtTop(selectedPassage?.rect, vh);
               const close = () => {
                 window.getSelection()?.removeAllRanges();
                 setSelectedPassage(null);
                 setActiveHighlightId(null);
               };
               const quoteText = (selectedPassage?.text ?? activeHighlight?.excerpt ?? "").trim();
-              const words = quoteText ? quoteText.split(/\s+/).length : 0;
-              const actions: { icon: typeof List; label: string; on: () => void }[] =
-                activeHighlight
-                  ? [
-                      {
-                        icon: NotebookPen,
-                        label: "Nota",
-                        on: () => {
-                          setEditingNoteFor(activeHighlight.id);
-                          // The menu would sit over the note being typed.
-                          setActiveHighlightId(null);
-                        },
+              const actions: PassageAction[] = activeHighlight
+                ? [
+                    {
+                      icon: NotebookPen,
+                      label: "Nota",
+                      on: () => {
+                        setEditingNoteFor(activeHighlight.id);
+                        // The menu would sit over the note being typed.
+                        setActiveHighlightId(null);
                       },
-                      {
-                        icon: Copy,
-                        label: "Copiar",
-                        on: () =>
+                    },
+                    {
+                      icon: Copy,
+                      label: "Copiar",
+                      on: () =>
+                        void navigator.clipboard
+                          ?.writeText(activeHighlight.excerpt)
+                          .then(() => toast.success("Copiado")),
+                    },
+                    {
+                      icon: Share2,
+                      label: "Citar",
+                      on: () => void handleShareHighlight(activeHighlight),
+                    },
+                    ...(guest
+                      ? []
+                      : [
+                          {
+                            icon: MessagesSquare,
+                            label: "Comentar",
+                            on: () => openConversation(activeHighlight.excerpt),
+                          },
+                        ]),
+                    {
+                      icon: Trash2,
+                      label: "Remover",
+                      on: () => void removeHighlightWithUndo(activeHighlight),
+                    },
+                    {
+                      icon: LumiIcon,
+                      label: "Lumi",
+                      on: () => {
+                        const i = activeHighlight.paragraphIndex;
+                        askLumiAboutPassage("Explique em linguagem simples", "explanation", {
+                          rect: { top: 0, bottom: 0, left: 0, right: 0 },
+                          text: activeHighlight.excerpt,
+                          context: chapter.paragraphs
+                            .slice(Math.max(0, i - 1), i + 2)
+                            .join(" ")
+                            .slice(0, 1500),
+                          startParagraphIndex: i,
+                          endParagraphIndex: i,
+                          startOffset: activeHighlight.startOffset ?? 0,
+                          endOffset: activeHighlight.endOffset ?? 0,
+                        });
+                        setActiveHighlightId(null);
+                      },
+                    },
+                  ]
+                : [
+                    {
+                      icon: NotebookPen,
+                      label: "Nota",
+                      on: () => void handleHighlightColor("gold", true),
+                    },
+                    {
+                      icon: Copy,
+                      label: "Copiar",
+                      on: () => {
+                        void navigator.clipboard
+                          ?.writeText(selectedPassage!.text)
+                          .then(() => toast.success("Copiado"));
+                        close();
+                      },
+                    },
+                    {
+                      icon: BookA,
+                      label: "Definir",
+                      on: () =>
+                        askLumiAboutPassage(
+                          "Defina esta palavra ou expressão, em uma frase, no sentido usado no texto",
+                          "explanation",
+                        ),
+                    },
+                    {
+                      icon: Languages,
+                      label: "Traduzir",
+                      on: () =>
+                        askLumiAboutPassage("Traduza para português do Brasil", "translation"),
+                    },
+                    ...(guest
+                      ? []
+                      : [
+                          {
+                            icon: MessagesSquare,
+                            label: "Comentar",
+                            on: () => openConversation(selectedPassage!.text.trim()),
+                          },
+                        ]),
+                    {
+                      icon: Share2,
+                      label: "Citar",
+                      on: () => {
+                        const quote = `“${selectedPassage!.text.trim()}” (${book.author}, ${book.title})`;
+                        const done = () => close();
+                        if (navigator.share)
+                          void navigator
+                            .share({ text: quote })
+                            .catch(() => {})
+                            .finally(done);
+                        else
                           void navigator.clipboard
-                            ?.writeText(activeHighlight.excerpt)
-                            .then(() => toast.success("Copiado")),
+                            ?.writeText(quote)
+                            .then(() => toast.success("Citação copiada"))
+                            .finally(done);
                       },
-                      {
-                        icon: Share2,
-                        label: "Citar",
-                        on: () => void handleShareHighlight(activeHighlight),
-                      },
-                      ...(guest
-                        ? []
-                        : [
-                            {
-                              icon: MessagesSquare,
-                              label: "Comentar",
-                              on: () => openConversation(activeHighlight.excerpt),
-                            },
-                          ]),
-                      {
-                        icon: Trash2,
-                        label: "Remover",
-                        on: () => void removeHighlightWithUndo(activeHighlight),
-                      },
-                      {
-                        icon: LumiIcon as unknown as typeof List,
-                        label: "Lumi",
-                        on: () => {
-                          const i = activeHighlight.paragraphIndex;
-                          askLumiAboutPassage("Explique em linguagem simples", "explanation", {
-                            rect: { top: 0, bottom: 0, left: 0, right: 0 },
-                            text: activeHighlight.excerpt,
-                            context: chapter.paragraphs
-                              .slice(Math.max(0, i - 1), i + 2)
-                              .join(" ")
-                              .slice(0, 1500),
-                            startParagraphIndex: i,
-                            endParagraphIndex: i,
-                            startOffset: activeHighlight.startOffset ?? 0,
-                            endOffset: activeHighlight.endOffset ?? 0,
-                          });
-                          setActiveHighlightId(null);
-                        },
-                      },
-                    ]
-                  : [
-                      {
-                        icon: NotebookPen,
-                        label: "Nota",
-                        on: () => void handleHighlightColor("gold", true),
-                      },
-                      {
-                        icon: Copy,
-                        label: "Copiar",
-                        on: () => {
-                          void navigator.clipboard
-                            ?.writeText(selectedPassage!.text)
-                            .then(() => toast.success("Copiado"));
-                          close();
-                        },
-                      },
-                      {
-                        icon: BookA,
-                        label: "Definir",
-                        on: () =>
-                          askLumiAboutPassage(
-                            "Defina esta palavra ou expressão, em uma frase, no sentido usado no texto",
-                            "explanation",
-                          ),
-                      },
-                      {
-                        icon: Languages,
-                        label: "Traduzir",
-                        on: () =>
-                          askLumiAboutPassage("Traduza para português do Brasil", "translation"),
-                      },
-                      ...(guest
-                        ? []
-                        : [
-                            {
-                              icon: MessagesSquare,
-                              label: "Comentar",
-                              on: () => openConversation(selectedPassage!.text.trim()),
-                            },
-                          ]),
-                      {
-                        icon: Share2,
-                        label: "Citar",
-                        on: () => {
-                          const quote = `“${selectedPassage!.text.trim()}” (${book.author}, ${book.title})`;
-                          const done = () => close();
-                          if (navigator.share)
-                            void navigator
-                              .share({ text: quote })
-                              .catch(() => {})
-                              .finally(done);
-                          else
-                            void navigator.clipboard
-                              ?.writeText(quote)
-                              .then(() => toast.success("Citação copiada"))
-                              .finally(done);
-                        },
-                      },
-                    ];
+                    },
+                  ];
               return (
-                <motion.div
+                <PassageActionBar
                   key={atTop ? "sel-top" : "sel-bottom"}
-                  data-reader-action="true"
-                  role="toolbar"
-                  aria-label="Ações do trecho"
-                  initial={{ opacity: 0, y: atTop ? -36 : 36, scale: 0.9 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{
-                    opacity: 0,
-                    y: atTop ? -24 : 24,
-                    scale: 0.94,
-                    transition: { duration: 0.2, ease: [0.4, 0, 1, 1] },
-                  }}
-                  transition={{ type: "spring", stiffness: 520, damping: 30, mass: 0.8 }}
-                  className="fixed inset-x-3 z-[70] mx-auto max-w-[560px] origin-bottom rounded-[24px] px-3 pb-2.5 pt-2.5 text-white shadow-[0_24px_50px_-14px_rgba(0,0,0,.55)]"
-                  style={{
-                    ...(atTop
-                      ? { top: "calc(env(safe-area-inset-top) + 10px)" }
-                      : { bottom: "max(0.9rem, calc(env(safe-area-inset-bottom) + 0.5rem))" }),
-                    background: "#1b1b1d",
-                    fontFamily: "var(--font-sans)",
-                  }}
-                >
-                  <div className="flex items-center gap-2 pl-1">
-                    <p className="min-w-0 flex-1 truncate text-[12px] text-white/55">
-                      <span className="font-display text-[14px] italic text-white/90">
-                        “{quoteText.slice(0, 120)}”
-                      </span>{" "}
-                      ·{" "}
-                      {activeHighlight
-                        ? "destaque salvo"
-                        : `${words} ${words === 1 ? "palavra" : "palavras"}`}
-                    </p>
-                    <button
-                      data-reader-action="true"
-                      aria-label="Fechar"
-                      onClick={close}
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-white/80 active:scale-90"
-                    >
-                      <XIcon className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="mt-2 flex items-center gap-2 py-1 pl-1">
-                    {HIGHLIGHT_COLORS.map((color, i) => (
-                      <motion.button
-                        key={color}
-                        data-reader-action="true"
-                        onClick={() => void handleHighlightColor(color)}
-                        aria-label={
-                          activeHighlight?.color === color
-                            ? `Tirar destaque ${HIGHLIGHT_NAME[color]}`
-                            : `Destacar em ${HIGHLIGHT_NAME[color]}`
-                        }
-                        aria-pressed={activeHighlight ? activeHighlight.color === color : undefined}
-                        title={
-                          activeHighlight?.color === color
-                            ? "Toque de novo para tirar o destaque"
-                            : undefined
-                        }
-                        initial={{ scale: 0.2, opacity: 0, y: 6 }}
-                        animate={{ scale: 1, opacity: 1, y: 0 }}
-                        transition={{
-                          type: "spring",
-                          stiffness: 620,
-                          damping: 18,
-                          delay: 0.06 + i * 0.04,
-                        }}
-                        whileTap={{ scale: 0.8 }}
-                        className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full"
-                      >
-                        <span
-                          className="block h-[28px] w-[28px] rounded-full"
-                          style={{
-                            backgroundColor: HIGHLIGHT_ACCENT[color],
-                            boxShadow:
-                              activeHighlight?.color === color
-                                ? "0 0 0 2px #1b1b1d, 0 0 0 4px #fff"
-                                : "inset 0 -2px 0 rgba(0,0,0,.12)",
-                          }}
-                        />
-                      </motion.button>
-                    ))}
-                    <span className="flex-1" />
-                    {tall && (
-                      <motion.button
-                        type="button"
-                        data-reader-action="true"
-                        onClick={() =>
-                          askLumiAboutPassage("Explique em linguagem simples", "explanation")
-                        }
-                        initial={{ opacity: 0, x: 12 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.2, type: "spring", stiffness: 420, damping: 26 }}
-                        whileTap={{ scale: 0.94 }}
-                        className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-lilac pl-1 pr-3 text-[13px] font-semibold text-[#131313] dark:text-foreground"
-                      >
-                        <LumiFace size={28} />
-                        Explicar
-                      </motion.button>
-                    )}
-                  </div>
-                  <div className="mt-1.5 flex justify-between border-t border-white/[.12] px-0.5 pt-2">
-                    {actions.map((a, i) => (
-                      <motion.button
-                        key={a.label}
-                        data-reader-action="true"
-                        onClick={a.on}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{
-                          delay: 0.1 + i * 0.035,
-                          duration: 0.32,
-                          ease: [0.16, 1, 0.3, 1],
-                        }}
-                        whileTap={{ scale: 0.9 }}
-                        className="flex min-w-0 max-w-[60px] flex-1 flex-col items-center gap-1 rounded-[14px] py-1 text-[11px] font-semibold active:bg-white/10"
-                      >
-                        <a.icon className="h-[19px] w-[19px]" strokeWidth={2} />
-                        {a.label}
-                      </motion.button>
-                    ))}
-                  </div>
-                </motion.div>
+                  atTop={atTop}
+                  quoteText={quoteText}
+                  savedColor={activeHighlight?.color}
+                  onColor={(color) => void handleHighlightColor(color)}
+                  onClose={close}
+                  onExplain={
+                    activeHighlight
+                      ? undefined
+                      : () => askLumiAboutPassage("Explique em linguagem simples", "explanation")
+                  }
+                  actions={actions}
+                />
               );
             })()}
         </AnimatePresence>
@@ -3745,7 +3666,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           <span className="hidden items-center gap-6 text-[12.5px] font-semibold lg:flex">
             <span className="shrink-0">
               {settings.mode === "paginated"
-                ? `Cap. ${romanize(chapterIndex + 1)} · pág. ${chapterPageLabel} de ${chapterPageTotal}`
+                ? `${unitShort(chapterIndex)} · ${pdfPageNumbers ? "tela" : "pág."} ${chapterPageLabel} de ${chapterPageTotal}`
                 : `${Math.round(overallProgress * 100)}% lido`}
             </span>
             <span
@@ -3759,7 +3680,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
             </span>
             <span className="shrink-0">
               {minutesLeftInChapter <= 1 ? "Menos de 1 min" : `${minutesLeftInChapter} min`}{" "}
-              restantes no capítulo
+              restantes {pdfPageNumbers ? "nesta página" : "no capítulo"}
             </span>
           </span>
           {(settings.footer ?? "capitulo") !== "nada" && (
@@ -3767,12 +3688,14 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
               <span>
                 {(settings.footer ?? "capitulo") === "capitulo"
                   ? minutesLeftInChapter <= 1
-                    ? "Menos de 1 min restante no capítulo"
-                    : `${minutesLeftInChapter} min restantes no capítulo`
+                    ? `Menos de 1 min restante ${pdfPageNumbers ? "nesta página" : "no capítulo"}`
+                    : `${minutesLeftInChapter} min restantes ${pdfPageNumbers ? "nesta página" : "no capítulo"}`
                   : settings.footer === "livro"
                     ? `${formatDuration(minutesLeftInBook)} restantes no livro`
                     : settings.footer === "pagina"
-                      ? `Página ${chapterPageLabel} de ${chapterPageTotal} do capítulo`
+                      ? pdfPageNumbers
+                        ? `Tela ${chapterPageLabel} de ${chapterPageTotal} da ${unitLong(chapterIndex).toLowerCase()}`
+                        : `Página ${chapterPageLabel} de ${chapterPageTotal} do capítulo`
                       : `${Math.round(overallProgress * 100)}% lido`}
               </span>
               <span className="tabular-nums">
@@ -3832,7 +3755,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           progress: overallProgress,
           chapterIndex,
           chapterCount: book.chapters.length,
-          chapterLabel: (i) => `Cap. ${romanize(i + 1)}`,
+          chapterLabel: unitShort,
           chapterTitle: chapter.title,
           pageLabel:
             settings.mode === "paginated" && chapterPageTotal > 0
@@ -3849,7 +3772,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                 b ?? {
                   chapterIndex,
                   scrollRatio,
-                  label: `Cap. ${romanize(chapterIndex + 1)}${
+                  label: `${unitShort(chapterIndex)}${
                     settings.mode === "paginated" ? ` · pág. ${chapterPageLabel}` : ""
                   }`,
                 },
@@ -3951,7 +3874,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                   color: chrome.card,
                 }}
               >
-                Cap. {romanize((scrubValue === null ? chapterIndex : previewChapter) + 1)}
+                {unitShort(scrubValue === null ? chapterIndex : previewChapter)}
                 {scrubValue === null && settings.mode === "paginated"
                   ? ` · pág. ${bookPage}`
                   : ` · ${Math.round(pct)}%`}
@@ -4031,7 +3954,9 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                     bookAuthor: book.author,
                     chapterTitle: chapter.title,
                     chapterExcerpt: chapter.paragraphs.slice(0, 3).join(" "),
-                    positionLabel: `Capítulo ${chapterIndex + 1} de ${book.chapters.length}`,
+                    positionLabel: pdfPageNumbers
+                      ? unitLong(chapterIndex)
+                      : `Capítulo ${chapterIndex + 1} de ${book.chapters.length}`,
                     topic: "question",
                   }),
               },
@@ -4128,7 +4053,9 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         title={book.title}
         author={book.author}
         cover={book.cover}
-        chapterLabel={`Cap. ${romanize(chapterIndex + 1)} · ${chapter.title}`}
+        chapterLabel={
+          pdfPageNumbers ? unitLong(chapterIndex) : `${unitShort(chapterIndex)} · ${chapter.title}`
+        }
         paragraphs={chapter.paragraphs}
         startParagraph={Math.floor(scrollRatio * Math.max(0, chapter.paragraphs.length - 1))}
         // Closing the player opens the page where the voice stopped.
@@ -4154,7 +4081,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
           current={pageIndex}
           bg={theme.bg}
           fg={theme.fg}
-          label={`Cap. ${romanize(chapterIndex + 1)} · ${Math.round(overallProgress * 100)}%`}
+          label={`${unitShort(chapterIndex)} · ${Math.round(overallProgress * 100)}%`}
           progress={overallProgress}
           onPick={(i) => {
             setOverviewOpen(false);
@@ -4171,6 +4098,14 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
         onChange={(patch) => setSettings((s) => ({ ...s, ...patch, updatedAt: Date.now() }))}
         theme={theme}
         oldSpelling={oldSpelling}
+        onOriginalPages={
+          isPdfReaderId(book.id)
+            ? () => {
+                setPanelOpen(false);
+                setPdfMode("original");
+              }
+            : undefined
+        }
       />
 
       {/* Table of contents / highlights / bookmarks */}
@@ -4420,7 +4355,7 @@ function ReaderPage({ uid, book }: { uid: string; book: Book }) {
                           style={{ borderColor: theme.rule }}
                         >
                           <span className="text-[10px] tabular-nums" style={{ color: theme.muted }}>
-                            Cap. {romanize(b.chapterIndex + 1)}
+                            {unitShort(b.chapterIndex)}
                             {b.page
                               ? ` · pág. ${b.page}`
                               : ` · ${Math.round(b.scrollRatio * 100)}%`}

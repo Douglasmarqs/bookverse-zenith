@@ -1,7 +1,7 @@
-import { BookOpen, Contrast, Settings2, SunMedium, Type, X } from "lucide-react";
+import { BookOpen, Contrast, Download, Settings2, SunMedium, Type, X } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { PdfDisplaySettings } from "@/lib/pdf-display-settings";
+import type { PdfDisplaySettings, PdfPaper } from "@/lib/pdf-display-settings";
 import { backdropClose } from "@/lib/backdrop";
 
 export function PdfDisplaySettingsPanel({
@@ -11,6 +11,9 @@ export function PdfDisplaySettingsPanel({
   onChange,
   pageTurnEnabled,
   onTogglePageTurn,
+  hasText,
+  downloadUrl,
+  downloadName,
 }: {
   open: boolean;
   onClose: () => void;
@@ -18,6 +21,10 @@ export function PdfDisplaySettingsPanel({
   onChange: (patch: Partial<PdfDisplaySettings>) => void;
   pageTurnEnabled: boolean;
   onTogglePageTurn: () => void;
+  /** The PDF has selectable text (Modo leitura is available). */
+  hasText: boolean;
+  downloadUrl: string | null;
+  downloadName: string;
 }) {
   return (
     <>
@@ -34,9 +41,7 @@ export function PdfDisplaySettingsPanel({
         <header className="flex items-center justify-between border-b border-border px-5 py-4">
           <div>
             <h2 className="font-display text-xl font-semibold">Ajustes do PDF</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Visualização da página digitalizada
-            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Páginas originais</p>
           </div>
           <button
             type="button"
@@ -49,6 +54,36 @@ export function PdfDisplaySettingsPanel({
         </header>
 
         <div className="flex-1 space-y-7 overflow-y-auto px-5 py-6">
+          <section>
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+              Papel
+            </p>
+            <div role="radiogroup" aria-label="Papel" className="grid grid-cols-3 gap-2">
+              {PAPERS.map((p) => {
+                const on = settings.paper === p.value;
+                return (
+                  <button
+                    key={p.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => onChange({ paper: p.value })}
+                    className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-xs font-semibold transition ${on ? "border-gold ring-2 ring-gold/30" : "border-border"}`}
+                  >
+                    <span
+                      aria-hidden
+                      className="grid h-10 w-8 place-items-center rounded-md font-display text-[13px] shadow-sm ring-1 ring-black/10"
+                      style={{ background: p.bg, color: p.fg }}
+                    >
+                      Aa
+                    </span>
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
           <section>
             <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
               Virada de página
@@ -120,16 +155,36 @@ export function PdfDisplaySettingsPanel({
             onChange={(contrast) => onChange({ contrast })}
           />
 
+          <a
+            href={downloadUrl ?? undefined}
+            download={downloadName}
+            className="flex items-center gap-3 rounded-2xl border border-border p-4 text-sm font-semibold"
+          >
+            <Download className="h-5 w-5 text-gold" />
+            <span>
+              Baixar o PDF
+              <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+                O arquivo original, como você importou
+              </span>
+            </span>
+          </a>
+
           <p className="rounded-2xl bg-accent-soft p-4 text-xs leading-relaxed text-muted-foreground">
-            Este PDF não possui uma camada de texto confiável. Por isso o BookVerse amplia a página
-            inteira sem alterar a diagramação. PDFs com texto selecionável usam automaticamente os
-            controles completos de fonte, linhas, parágrafos e largura.
+            {hasText
+              ? "Aqui você vê a página como foi feita. Para mudar fonte, tamanho das letras e espaçamento, abra o Modo leitura: seus destaques aparecem nos dois."
+              : "Este PDF é feito de imagens (digitalizado), então a página é ampliada inteira, sem mudar a diagramação. Para marcar, use o marcador e arraste sobre o trecho."}
           </p>
         </div>
       </aside>
     </>
   );
 }
+
+const PAPERS: { value: PdfPaper; label: string; bg: string; fg: string }[] = [
+  { value: "original", label: "Original", bg: "#ffffff", fg: "#131313" },
+  { value: "sepia", label: "Sépia", bg: "#f1e4c8", fg: "#4a3a22" },
+  { value: "noite", label: "Noite", bg: "#1c1c1f", fg: "#e9e7e1" },
+];
 
 function PdfSlider({
   icon,
