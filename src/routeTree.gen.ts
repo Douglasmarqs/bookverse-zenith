@@ -24,6 +24,7 @@ import { Route as DiarioRouteImport } from './routes/diario'
 import { Route as DownloadsRouteImport } from './routes/downloads'
 import { Route as IndicacoesRouteImport } from './routes/indicacoes'
 import { Route as MetasRouteImport } from './routes/metas'
+import { Route as MudancaRouteImport } from './routes/mudanca'
 import { Route as PerfilRouteImport } from './routes/perfil'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as RankingRouteImport } from './routes/ranking'
@@ -115,6 +116,11 @@ const IndicacoesRoute = IndicacoesRouteImport.update({
 const MetasRoute = MetasRouteImport.update({
   id: '/metas',
   path: '/metas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MudancaRoute = MudancaRouteImport.update({
+  id: '/mudanca',
+  path: '/mudanca',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PerfilRoute = PerfilRouteImport.update({
@@ -219,6 +225,7 @@ export interface FileRoutesByFullPath {
   '/downloads': typeof DownloadsRoute
   '/indicacoes': typeof IndicacoesRoute
   '/metas': typeof MetasRoute
+  '/mudanca': typeof MudancaRoute
   '/perfil': typeof PerfilRoute
   '/privacidade': typeof PrivacidadeRoute
   '/ranking': typeof RankingRoute
@@ -253,6 +260,7 @@ export interface FileRoutesByTo {
   '/downloads': typeof DownloadsRoute
   '/indicacoes': typeof IndicacoesRoute
   '/metas': typeof MetasRoute
+  '/mudanca': typeof MudancaRoute
   '/perfil': typeof PerfilRoute
   '/privacidade': typeof PrivacidadeRoute
   '/ranking': typeof RankingRoute
@@ -288,6 +296,7 @@ export interface FileRoutesById {
   '/downloads': typeof DownloadsRoute
   '/indicacoes': typeof IndicacoesRoute
   '/metas': typeof MetasRoute
+  '/mudanca': typeof MudancaRoute
   '/perfil': typeof PerfilRoute
   '/privacidade': typeof PrivacidadeRoute
   '/ranking': typeof RankingRoute
@@ -324,6 +333,7 @@ export interface FileRouteTypes {
     | '/downloads'
     | '/indicacoes'
     | '/metas'
+    | '/mudanca'
     | '/perfil'
     | '/privacidade'
     | '/ranking'
@@ -358,6 +368,7 @@ export interface FileRouteTypes {
     | '/downloads'
     | '/indicacoes'
     | '/metas'
+    | '/mudanca'
     | '/perfil'
     | '/privacidade'
     | '/ranking'
@@ -392,6 +403,7 @@ export interface FileRouteTypes {
     | '/downloads'
     | '/indicacoes'
     | '/metas'
+    | '/mudanca'
     | '/perfil'
     | '/privacidade'
     | '/ranking'
@@ -427,6 +439,7 @@ export interface RootRouteChildren {
   DownloadsRoute: typeof DownloadsRoute
   IndicacoesRoute: typeof IndicacoesRoute
   MetasRoute: typeof MetasRoute
+  MudancaRoute: typeof MudancaRoute
   PerfilRoute: typeof PerfilRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   RankingRoute: typeof RankingRoute
@@ -551,6 +564,13 @@ declare module '@tanstack/react-router' {
       path: '/metas'
       fullPath: '/metas'
       preLoaderRoute: typeof MetasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mudanca': {
+      id: '/mudanca'
+      path: '/mudanca'
+      fullPath: '/mudanca'
+      preLoaderRoute: typeof MudancaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/perfil': {
@@ -691,6 +711,7 @@ const rootRouteChildren: RootRouteChildren = {
   DownloadsRoute: DownloadsRoute,
   IndicacoesRoute: IndicacoesRoute,
   MetasRoute: MetasRoute,
+  MudancaRoute: MudancaRoute,
   PerfilRoute: PerfilRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   RankingRoute: RankingRoute,

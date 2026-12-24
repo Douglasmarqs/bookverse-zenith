@@ -3566,3 +3566,58 @@ select:focus-visible {
     animation: none;
   }
 }
+
+/* Leaving the old address (components/move): covered until MoveGate decides. */
+html[data-moving] body {
+  visibility: hidden;
+}
+/* transitions.dev: text-states-swap */
+.t-text-swap {
+  transition:
+    transform 150ms ease-in-out,
+    filter 150ms ease-in-out,
+    opacity 150ms ease-in-out;
+}
+.t-text-swap.is-exit {
+  transform: translateY(-4px);
+  filter: blur(2px);
+  opacity: 0;
+}
+.t-text-swap.is-enter-start {
+  transition: none;
+  transform: translateY(4px);
+  filter: blur(2px);
+  opacity: 0;
+}
+/* transitions.dev: success-check */
+.t-success-check {
+  animation: t-check-in 500ms cubic-bezier(0.34, 1.35, 0.64, 1) both;
+}
+.t-success-check path {
+  stroke-dasharray: 21;
+  animation: t-check-draw 500ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+@keyframes t-check-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px) rotate(80deg);
+    filter: blur(10px);
+  }
+}
+@keyframes t-check-draw {
+  from {
+    stroke-dashoffset: 21;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-text-swap {
+    transition: none;
+  }
+  .t-success-check,
+  .t-success-check path {
+    animation: none;
+  }
+}

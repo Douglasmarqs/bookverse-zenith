@@ -112,6 +112,8 @@ export function getFirebase(): {
   if (!_app) {
     _app = getApps()[0] ?? initializeApp(firebaseConfig);
     _auth = getAuth(_app);
+    // Password and confirmation e-mails, and the pages they open.
+    _auth.languageCode = "pt-BR";
     // Durable multi-tab cache keeps library/progress writes queued through a
     // temporary mobile connection loss and flushes them when the device is online.
     try {

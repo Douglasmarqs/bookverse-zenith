@@ -360,10 +360,10 @@ async function writeRemote(bookId: string, p: ReadingProgress): Promise<void> {
 /** Retries local-first saves after an offline reader reconnects. This is
  * intentionally tiny and timestamp-based, so it cannot overwrite a newer
  * position stored by another device. */
-export function flushPendingProgress(): void {
+export async function flushPendingProgress(): Promise<void> {
   if (typeof window === "undefined" || !navigator.onLine) return;
   const queued = pendingProgress();
-  Object.entries(queued).forEach(([bookId, progress]) => void writeRemote(bookId, progress));
+  await Promise.all(Object.entries(queued).map(([bookId, p]) => writeRemote(bookId, p)));
 }
 
 if (typeof window !== "undefined") {
