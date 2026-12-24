@@ -3055,3 +3055,417 @@ select:focus-visible {
 [data-theme="claro"] .text-gold:not(:is(.bg-foreground, .bg-night, .bg-black) *) {
   color: #c2370d;
 }
+
+/* ——— Estante viva (components/home/living-shelf.tsx) ———————————————————
+   A short shelf at the top of Início. The wall takes the theme's card
+   colour; the hour only tints it and changes the light source (window by
+   day, lamp at night), so text keeps the theme's contrast. The book being
+   read stands pulled out with its ribbon; a finished book slides back in
+   once. Reduced motion: same states, nothing moves. */
+.living-shelf {
+  --ls-wall: color-mix(in oklab, var(--card) 90%, var(--shelf));
+  --ls-tint: transparent;
+  --ls-glow: transparent;
+  position: relative;
+  isolation: isolate;
+  --ls-k: 1;
+  height: 130px;
+  overflow: hidden;
+  border-radius: 26px;
+  background: linear-gradient(var(--ls-tint), var(--ls-tint)), var(--ls-wall);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+@media (min-width: 1024px) {
+  .living-shelf {
+    --ls-k: 1.3;
+    height: 168px;
+  }
+}
+.living-shelf.ls-manha {
+  --ls-glow: rgb(255 232 178 / 0.6);
+}
+.living-shelf.ls-tarde {
+  --ls-tint: rgb(255 170 92 / 0.08);
+  --ls-glow: rgb(255 168 96 / 0.42);
+}
+.living-shelf.ls-noite {
+  --ls-tint: rgb(28 32 58 / 0.1);
+  --ls-glow: rgb(255 196 120 / 0.5);
+}
+.living-shelf.ls-madrugada {
+  --ls-tint: rgb(20 24 48 / 0.16);
+  --ls-glow: rgb(255 196 120 / 0.32);
+}
+[data-theme="escuro"] .living-shelf.ls-noite,
+[data-theme="escuro"] .living-shelf.ls-madrugada {
+  --ls-tint: rgb(0 0 0 / 0.18);
+}
+[data-theme="escuro"] .living-shelf.ls-manha {
+  --ls-glow: rgb(255 232 178 / 0.16);
+}
+[data-theme="escuro"] .living-shelf.ls-tarde {
+  --ls-glow: rgb(255 168 96 / 0.2);
+}
+[data-theme="escuro"] .living-shelf.ls-noite,
+[data-theme="escuro"] .living-shelf.ls-madrugada {
+  --ls-glow: rgb(255 190 110 / 0.24);
+}
+
+/* The light: a beam from the window by day, a pool from the lamp at night. */
+.ls-light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.ls-manha .ls-light {
+  background: linear-gradient(118deg, transparent 52%, var(--ls-glow) 72%, transparent 92%);
+}
+.ls-tarde .ls-light {
+  background: radial-gradient(110% 120% at 92% 0%, var(--ls-glow), transparent 62%);
+}
+.ls-noite .ls-light,
+.ls-madrugada .ls-light {
+  background: radial-gradient(42% 90% at calc(100% - 34px) 22%, var(--ls-glow), transparent 72%);
+}
+
+.ls-window {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  width: 38px;
+  height: 30px;
+  border-radius: 6px 6px 3px 3px;
+  background: linear-gradient(180deg, #bfe0ff, #fff3d6);
+  box-shadow:
+    inset 0 0 0 2px color-mix(in oklab, var(--shelf-2) 80%, var(--foreground)),
+    0 0 18px var(--ls-glow);
+}
+.ls-tarde .ls-window {
+  background: linear-gradient(180deg, #ffc58a, #ffe9c4);
+}
+.ls-window::before,
+.ls-window::after {
+  content: "";
+  position: absolute;
+  background: color-mix(in oklab, var(--shelf-2) 80%, var(--foreground));
+}
+.ls-window::before {
+  left: calc(50% - 1px);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+.ls-window::after {
+  top: calc(50% - 1px);
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+
+.ls-lamp {
+  position: absolute;
+  top: 0;
+  right: 26px;
+  width: 2px;
+  height: 22px;
+  background: color-mix(in oklab, var(--foreground) 45%, transparent);
+}
+.ls-lamp-shade {
+  position: absolute;
+  top: 20px;
+  left: -11px;
+  width: 24px;
+  height: 14px;
+  clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%);
+  background: var(--gold);
+  box-shadow: 0 0 22px var(--ls-glow);
+}
+.ls-lamp-shade::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -2px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ffe4b0;
+}
+.ls-madrugada .ls-lamp-shade {
+  filter: saturate(0.7) brightness(0.9);
+}
+
+.ls-caption {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  right: 72px;
+  z-index: 2;
+}
+.ls-caption-link {
+  display: inline-flex;
+  max-width: 100%;
+  flex-direction: column;
+  gap: 1px;
+  border-radius: 10px;
+}
+.ls-eyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.ls-title {
+  display: inline-flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  line-height: 1.15;
+  color: var(--foreground);
+}
+.ls-pct {
+  flex: none;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted-foreground);
+}
+
+.ls-row {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  height: 64px;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  overflow: hidden;
+  /* Room above the pulled-out book. */
+  padding-top: 7px;
+  /* The shelf goes on past the edge. */
+  mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent);
+}
+@media (min-width: 1024px) {
+  .ls-row {
+    left: 22px;
+    right: 22px;
+    height: 92px;
+    gap: 4px;
+  }
+  .ls-caption {
+    top: 18px;
+    left: 24px;
+  }
+  .ls-title {
+    font-size: 20px;
+  }
+  .ls-spine-face {
+    font-size: 10.5px;
+  }
+}
+.ls-plank {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  background: linear-gradient(180deg, var(--shelf), var(--shelf-2));
+  box-shadow: 0 -1px 0 rgb(0 0 0 / 0.06);
+}
+.ls-spine {
+  position: relative;
+  flex: none;
+  display: block;
+  border-radius: 2px 2px 0 0;
+  box-shadow: var(--shadow-book);
+}
+.ls-spine-face {
+  height: 100%;
+  width: 100%;
+  font-size: 8.5px;
+  padding: 7px 0;
+}
+.ls-blank {
+  background:
+    linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.07),
+      transparent 28%,
+      rgb(255 255 255 / 0.22) 52%,
+      transparent 78%,
+      rgb(0 0 0 / 0.05)
+    ),
+    var(--shelf-2);
+  opacity: 0.55;
+  box-shadow: none;
+}
+/* A faint band near the top, like a spine's title strip. */
+.ls-blank::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 3px;
+  right: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgb(0 0 0 / 0.08);
+}
+.ls-blank:nth-child(3n) {
+  opacity: 0.42;
+}
+.ls-blank:nth-child(5n + 1) {
+  opacity: 0.68;
+}
+[data-theme="escuro"] .ls-blank {
+  opacity: 0.9;
+}
+[data-theme="escuro"] .ls-blank::before {
+  background: rgb(255 255 255 / 0.06);
+}
+.ls-book:nth-child(4n + 2) {
+  rotate: -3deg;
+  transform-origin: 100% 100%;
+  margin-left: 3px;
+}
+
+/* The book being read: raised out of the row, ribbon hanging from it. */
+.ls-current {
+  z-index: 1;
+  margin: 0 5px;
+  translate: 0 -6px;
+  box-shadow:
+    0 0 0 2px color-mix(in oklab, var(--card) 70%, transparent),
+    0 12px 18px -8px rgb(0 0 0 / 0.45);
+}
+.ls-current .ls-spine-face {
+  font-size: 9.5px;
+}
+.ls-ribbon {
+  position: absolute;
+  top: -2px;
+  right: 4px;
+  width: 6px;
+  height: calc(var(--reach) * 100% + 2px);
+  min-height: 8px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 4px), 0 100%);
+  transform-origin: 50% 0;
+  box-shadow: inset -1px 0 0 rgb(0 0 0 / 0.18);
+}
+.ls-ribbon-in {
+  animation: ls-ribbon-in 1100ms var(--ease-out) 250ms both;
+}
+@keyframes ls-ribbon-in {
+  from {
+    scale: 1 0.08;
+  }
+}
+
+/* Nothing in progress: a gap waiting for the next book, picks beside it. */
+.ls-gap {
+  margin: 0 4px;
+  border-radius: 3px 3px 0 0;
+  box-shadow: none;
+  background: color-mix(in oklab, var(--gold) 8%, transparent);
+  outline: 1.5px dashed color-mix(in oklab, var(--gold) 70%, transparent);
+  outline-offset: -1.5px;
+  animation: ls-gap-breathe 3.2s ease-in-out infinite;
+}
+@keyframes ls-gap-breathe {
+  50% {
+    background: color-mix(in oklab, var(--gold) 18%, transparent);
+  }
+}
+.ls-pick {
+  transform-origin: 50% 100%;
+  transition: translate 420ms var(--ease-spring);
+}
+.ls-pick {
+  rotate: 2.5deg;
+}
+.ls-pick + .ls-pick {
+  rotate: -1.5deg;
+}
+.ls-pick + .ls-pick + .ls-pick {
+  rotate: 1deg;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ls-pick:hover,
+  .ls-current:hover {
+    translate: 0 -9px;
+  }
+}
+
+/* Finished: a small gold "lido" seal with a check, at the top of the spine. */
+.ls-done .ls-spine-face {
+  padding-top: 19px;
+}
+.ls-seal {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fbe59a, #e0b43c 70%);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.22),
+    0 1px 2px rgb(0 0 0 / 0.25);
+}
+.ls-seal::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 2.5px;
+  width: 3px;
+  height: 5.5px;
+  border: solid #5b4310;
+  border-width: 0 1.5px 1.5px 0;
+  rotate: 45deg;
+}
+.ls-returning {
+  animation: ls-return 760ms var(--ease-spring) 300ms both;
+}
+.ls-returning .ls-seal {
+  animation: ls-seal-in 420ms var(--ease-spring) 900ms both;
+}
+@keyframes ls-return {
+  from {
+    translate: 0 -8px;
+    rotate: -6deg;
+  }
+}
+@keyframes ls-seal-in {
+  from {
+    scale: 0;
+  }
+}
+
+.ls-loading {
+  background: var(--ls-wall);
+}
+
+.ls-caption-link:focus-visible,
+.ls-spine:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--gold));
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ls-ribbon-in,
+  .ls-gap,
+  .ls-returning,
+  .ls-returning .ls-seal {
+    animation: none !important;
+  }
+  .ls-pick {
+    transition: none;
+  }
+}
+.ls-done {
+  min-height: 86%;
+}
