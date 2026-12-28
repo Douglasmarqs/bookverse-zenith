@@ -225,6 +225,24 @@ function RootComponent() {
     if (!window.location.hash) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [pathname]);
 
+  // Personal books imported on this device go to the signed-in account's
+  // cloud and shelf (and are repaired if an upload was interrupted), so
+  // they open on every device and browser. Loaded after the first screen.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let dead = false;
+    const t = window.setTimeout(() => {
+      void import("@/lib/cloud-heal").then((m) => {
+        if (!dead) stop = m.startCloudSync();
+      });
+    }, 2500);
+    return () => {
+      dead = true;
+      window.clearTimeout(t);
+      stop?.();
+    };
+  }, []);
+
   // Page transitions are cosmetic: when the browser skips or aborts one
   // (rapid navigation, rotating the phone), don't surface it as an error.
   useEffect(() => {

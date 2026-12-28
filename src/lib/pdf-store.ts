@@ -362,11 +362,12 @@ export async function uploadPdfBookToCloud(uid: string, book: PdfBook): Promise<
     );
   }
   await retryTransient(() =>
-    setDoc(doc(firebase.db, ...metadataPath(uid, book.id)), {
-      storageVersion: 1,
-      ...metadata,
-      updatedAt: Date.now(),
-    }),
+    setDoc(
+      doc(firebase.db, ...metadataPath(uid, book.id)),
+      { storageVersion: 1, syncVersion: 2, ...metadata, updatedAt: Date.now() },
+      // Merge: keeps the shelf mark (see cloud-heal.ts).
+      { merge: true },
+    ),
   );
 }
 
@@ -378,7 +379,8 @@ export async function pdfCloudCopyExists(uid: string, id: string): Promise<boole
   const { getMetadata, ref } = await import("firebase/storage");
   try {
     await withDeadline(
-      getMetadata(ref(firebase.storage, storagePath(uid, id, "source.pdf"))),
+      // book.json goes up after the original: when it is there, both are.
+      getMetadata(ref(firebase.storage, storagePath(uid, id, "book.json"))),
       15_000,
       "timeout",
     );

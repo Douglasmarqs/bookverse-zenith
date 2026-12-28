@@ -28,7 +28,13 @@ export interface ImportItem {
   title?: string;
   pages?: number;
   error?: string;
+  /** The private cloud copy + shelf entry that opens it on other devices:
+   * "local" for guests (this device only). */
+  cloud?: CloudState;
+  cloudError?: string;
 }
+
+export type CloudState = "sending" | "saved" | "failed" | "local";
 
 let items: ImportItem[] = [];
 const listeners = new Set<() => void>();
@@ -68,11 +74,78 @@ const files = new Map<string, File>();
 let running = false;
 let seq = 0;
 
-/** Ask before closing the page while files are still being imported. */
+/** Ask before closing the page while files are still being imported or
+ * sent to the account (closing then is what used to leave a book on one
+ * device only). */
 function guardUnload(e: BeforeUnloadEvent) {
-  if (items.some((i) => i.status === "working" || i.status === "waiting")) {
+  if (
+    items.some((i) => i.status === "working" || i.status === "waiting" || i.cloud === "sending")
+  ) {
     e.preventDefault();
   }
+}
+
+let sending = 0;
+function holdUnload(on: boolean) {
+  sending += on ? 1 : -1;
+  if (on && sending === 1 && !running) window.addEventListener("beforeunload", guardUnload);
+  if (!on && sending === 0 && !running) window.removeEventListener("beforeunload", guardUnload);
+}
+
+/** Clear words for why a cloud copy didn't go up. */
+function cloudErrorText(err: unknown, bytes: number): string {
+  const code = String((err as { code?: string })?.code ?? "");
+  if (code === "storage/unauthorized" && bytes >= 80 * 1024 * 1024)
+    return "Arquivo acima de 80 MB: fica só neste aparelho.";
+  if (code === "storage/quota-exceeded")
+    return "O espaço da nuvem acabou por agora. Fica neste aparelho; tentaremos de novo.";
+  if (code.includes("unauthenticated"))
+    return "Sua sessão expirou. Entre de novo para enviar à sua conta.";
+  if (code.includes("unauthorized"))
+    return "A nuvem recusou o envio agora. Fica neste aparelho; tente de novo em instantes.";
+  return "Sem conexão com a nuvem agora. Fica neste aparelho; tentaremos de novo sozinhos.";
+}
+
+/** Retries sending a finished import to the account. */
+const retries = new Map<string, () => void>();
+export function retryCloudSync(id: string) {
+  retries.get(id)?.();
+}
+
+/** Sends the private cloud copy, then puts the book on the account's shelf
+ * — the two things another device needs to show and open it. */
+function syncToAccount(
+  id: string,
+  uid: string,
+  readerId: string,
+  bytes: number,
+  upload: () => Promise<void>,
+  meta: import("./cloud-heal").ShelfMeta,
+) {
+  const attempt = () => {
+    patch(id, { cloud: "sending", cloudError: undefined });
+    holdUnload(true);
+    void (async () => {
+      const heal = await import("./cloud-heal");
+      heal.claimBook(uid, readerId);
+      try {
+        await upload();
+        await heal.shelvePersonalBook(uid, readerId, meta, "lendo");
+        heal.settleBook(uid, readerId);
+        retries.delete(id);
+        patch(id, { cloud: "saved" });
+      } catch (err) {
+        console.warn("[import] cloud copy failed", err);
+        patch(id, { cloud: "failed", cloudError: cloudErrorText(err, bytes) });
+        // The background repair picks it up again later on its own.
+        heal.recheckBook(uid, readerId);
+      } finally {
+        holdUnload(false);
+      }
+    })();
+  };
+  retries.set(id, attempt);
+  attempt();
 }
 
 /** Adds files to the queue and starts working through them. */
@@ -141,7 +214,6 @@ async function importOne(id: string) {
     patch(id, { stage: "Salvando neste aparelho…" });
     const user = getFirebase()?.auth.currentUser;
     const member = user && !user.isAnonymous ? user : null;
-    const { addToLibrary } = await import("./library");
 
     if (converted.type === "pdf") {
       const pdf = converted.pdf;
@@ -149,16 +221,19 @@ async function importOne(id: string) {
       await savePdfBook(pdf);
       if (member) {
         // In the background: the device copy already opens.
-        void uploadPdfBookToCloud(member.uid, pdf)
-          .then(() =>
-            addToLibrary(
-              member.uid,
-              { title: pdf.title, author: pdf.author, cover: pdf.cover ?? null, readerId: pdf.id },
-              "lendo",
-            ),
-          )
-          .catch(() => {});
-      }
+        syncToAccount(
+          id,
+          member.uid,
+          pdf.id,
+          file.size,
+          () => uploadPdfBookToCloud(member.uid, pdf),
+          {
+            title: pdf.title,
+            author: pdf.author,
+            cover: pdf.cover ?? null,
+          },
+        );
+      } else patch(id, { cloud: "local" });
       rememberDeviceBook({
         id: pdf.id,
         title: pdf.title,
@@ -186,22 +261,20 @@ async function importOne(id: string) {
       const { saveEpubBook, uploadEpubBookToCloud } = await import("./epub-store");
       await saveEpubBook(book);
       if (member) {
-        void uploadEpubBookToCloud(member.uid, book, file)
-          .then(() =>
-            addToLibrary(
-              member.uid,
-              {
-                title: book.title,
-                author: book.author,
-                cover: book.cover,
-                readerId: book.id,
-                language: book.language ?? null,
-              },
-              "lendo",
-            ),
-          )
-          .catch(() => {});
-      }
+        syncToAccount(
+          id,
+          member.uid,
+          book.id,
+          file.size,
+          () => uploadEpubBookToCloud(member.uid, book, file),
+          {
+            title: book.title,
+            author: book.author,
+            cover: book.cover,
+            language: book.language ?? null,
+          },
+        );
+      } else patch(id, { cloud: "local" });
       rememberDeviceBook({
         id: book.id,
         title: book.title,

@@ -149,15 +149,21 @@ export async function uploadEpubBookToCloud(uid: string, book: Book, source: Fil
   );
 
   await retryTransient(() =>
-    setDoc(doc(fb.db, ...metadataPath(uid, book.id)), {
-      storageVersion: 1,
-      title: book.title,
-      author: book.author,
-      chapterCount: book.chapters.length,
-      sourceName: safeEpubName(source.name),
-      sourceSize: source.size,
-      updatedAt: Date.now(),
-    }),
+    setDoc(
+      doc(fb.db, ...metadataPath(uid, book.id)),
+      {
+        storageVersion: 1,
+        syncVersion: 2,
+        title: book.title,
+        author: book.author,
+        chapterCount: book.chapters.length,
+        sourceName: safeEpubName(source.name),
+        sourceSize: source.size,
+        updatedAt: Date.now(),
+      },
+      // Merge: keeps the shelf mark (see cloud-heal.ts).
+      { merge: true },
+    ),
   );
 }
 
@@ -185,6 +191,7 @@ export async function uploadParsedEpubBook(uid: string, book: Book): Promise<voi
       doc(fb.db, ...metadataPath(uid, book.id)),
       {
         storageVersion: 1,
+        syncVersion: 2,
         title: book.title,
         author: book.author,
         chapterCount: book.chapters.length,
