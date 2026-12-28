@@ -27,8 +27,8 @@ export function CommunityTeaser({ delay = 0 }: { delay?: number }) {
 
   return (
     <motion.section
-      initial={reduce ? false : { opacity: 0.55, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={reduce ? false : { opacity: 0.55, transform: "translateY(14px)" }}
+      animate={{ opacity: 1, transform: "none" }}
       transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1], delay }}
       className="mt-8 lg:mt-10"
       aria-label="Na comunidade"

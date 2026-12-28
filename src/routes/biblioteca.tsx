@@ -1247,8 +1247,12 @@ function ListsView({
         return (
           <motion.li
             key={l.id}
-            initial={settled ? false : { opacity: 0.55, y: 10 }}
-            animate={{ opacity: 1, y: 0, transition: { delay: settled ? 0 : i * 0.04 } }}
+            initial={settled ? false : { opacity: 0.55, transform: "translateY(10px)" }}
+            animate={{
+              opacity: 1,
+              transform: "none",
+              transition: { delay: settled ? 0 : i * 0.04 },
+            }}
             className="list-none"
           >
             <button

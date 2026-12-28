@@ -87,8 +87,8 @@ function SharesPage({ uid }: { uid: string }) {
           {shares.map((s, i) => (
             <motion.li
               key={s.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={{ opacity: 0, transform: "translateY(8px)" }}
+              animate={{ opacity: 1, transform: "none" }}
               transition={{ delay: Math.min(i, 8) * 0.03 }}
             >
               <Link

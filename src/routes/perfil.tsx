@@ -161,13 +161,15 @@ function MemberVoce({ user }: { user: User }) {
 
   const goalProgress = goal ? computeGoalProgress(library, goal) : null;
   const stagger = useStaggerOnce("voce", ready);
+  // `transform` (not `y`): Motion hands it to the browser, which runs it on
+  // the compositor, so a page that is still mounting never stutters it.
   const rise = (d: number) =>
     reduce
       ? {}
       : {
-          initial: { opacity: 0.55, y: 14 },
-          animate: { opacity: 1, y: 0 },
-          transition: { delay: d, duration: 0.45, ease: [0.16, 1, 0.3, 1] as const },
+          initial: { opacity: 0.55, transform: "translateY(14px)" },
+          animate: { opacity: 1, transform: "none" },
+          transition: { delay: d, duration: 0.38, ease: [0.16, 1, 0.3, 1] as const },
         };
 
   return (

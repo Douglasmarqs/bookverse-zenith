@@ -175,12 +175,14 @@ function MobileWelcome() {
 
 function DesktopHero() {
   const reduce = useReducedMotion();
+  // `transform` (not `y`): Motion hands it to the browser, which runs it on
+  // the compositor, so a page that is still mounting never stutters it.
   const rise = (d: number) =>
     reduce
       ? {}
       : {
-          initial: { opacity: 0, y: 18 },
-          animate: { opacity: 1, y: 0 },
+          initial: { opacity: 0, transform: "translateY(18px)" },
+          animate: { opacity: 1, transform: "none" },
           transition: { duration: 0.7, ease: EASE, delay: d },
         };
   return (

@@ -202,13 +202,15 @@ export function HomeScreen({ user }: { user: User | null }) {
       ? `${ritualLeft} minutos de leitura fecham o seu dia. Escolha um livro e comece.`
       : "Meta de hoje cumprida. Que tal descobrir o próximo livro?";
 
+  // `transform` (not `y`): Motion hands it to the browser, which runs it on
+  // the compositor, so a page that is still mounting never stutters it.
   const rise = (delay = 0) =>
     reduce
       ? {}
       : {
-          initial: { opacity: 0.55, y: 14 },
-          animate: { opacity: 1, y: 0 },
-          transition: { duration: 0.6, ease: EASE, delay },
+          initial: { opacity: 0.55, transform: "translateY(14px)" },
+          animate: { opacity: 1, transform: "none" },
+          transition: { duration: 0.42, ease: EASE, delay },
         };
 
   return (
@@ -393,8 +395,8 @@ export function HomeScreen({ user }: { user: User | null }) {
             >
               <motion.span
                 key={shuffle}
-                initial={{ rotate: -180 }}
-                animate={{ rotate: 0 }}
+                initial={{ transform: "rotate(-180deg)" }}
+                animate={{ transform: "none" }}
                 transition={{ duration: 0.5, ease: EASE }}
                 className="grid"
               >
@@ -542,9 +544,9 @@ function Rail({
 
   return (
     <motion.section
-      initial={reduce ? false : { opacity: 0.55, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, ease: EASE, delay }}
+      initial={reduce ? false : { opacity: 0.55, transform: "translateY(14px)" }}
+      animate={{ opacity: 1, transform: "none" }}
+      transition={{ duration: 0.42, ease: EASE, delay }}
       className="mt-8 lg:mt-10"
       aria-label={title}
     >
@@ -617,9 +619,9 @@ function LumiTodayCard({ pick, delay }: { pick: LumiPick; delay: number }) {
   const reduce = useReducedMotion();
   return (
     <motion.section
-      initial={reduce ? false : { opacity: 0.55, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, ease: EASE, delay }}
+      initial={reduce ? false : { opacity: 0.55, transform: "translateY(14px)" }}
+      animate={{ opacity: 1, transform: "none" }}
+      transition={{ duration: 0.42, ease: EASE, delay }}
       className="mt-6 overflow-hidden rounded-[28px] bg-accent-soft p-4 sm:p-5 lg:mt-8 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-10 lg:p-7"
     >
       <div className="min-w-0">

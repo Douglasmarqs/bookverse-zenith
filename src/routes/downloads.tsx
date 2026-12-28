@@ -84,8 +84,8 @@ function DownloadsPage() {
       </header>
 
       <motion.section
-        initial={{ opacity: 0.55, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0.55, transform: "translateY(10px)" }}
+        animate={{ opacity: 1, transform: "none" }}
         className="surface-card mx-4 mt-3 p-4"
       >
         <div className="flex items-baseline justify-between gap-3">

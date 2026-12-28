@@ -1,9 +1,10 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { motion } from "motion/react";
+import { useRef } from "react";
 import { LogIn, Search } from "lucide-react";
 
 import { Logo } from "@/components/brand/logo";
 import { scrollToTop } from "@/components/motion/use-scroll-chrome";
+import { useSlidingPill } from "@/components/motion/use-sliding-pill";
 import { MiniPlayer } from "@/components/shell/mini-player";
 import { openCommandPalette } from "@/lib/command-palette-store";
 import { DESKTOP_NAV, DESKTOP_SECONDARY, DISCOVER_SEARCH, isNavActive } from "@/lib/nav";
@@ -12,6 +13,20 @@ import { useAuthState } from "@/hooks/use-auth-user";
 /** Desktop navigation: brand, search, the four destinations and "Lendo agora". */
 export function Sidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navRef = useRef<HTMLElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+  useSlidingPill(
+    navRef,
+    pillRef,
+    DESKTOP_NAV.findIndex((item) => isNavActive(pathname, item)),
+    (item) => ({
+      x: item.offsetLeft,
+      y: item.offsetTop,
+      w: item.offsetWidth,
+      h: item.offsetHeight,
+    }),
+    360,
+  );
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
   const { user } = useAuthState();
   const signedIn = Boolean(user && !user.isAnonymous);
@@ -29,7 +44,13 @@ export function Sidebar() {
         <Search className="h-[17px] w-[17px]" />
         Buscar
       </button>
-      <nav aria-label="Navegação" className="mt-5 flex flex-col gap-0.5">
+      <nav ref={navRef} aria-label="Navegação" className="relative mt-5 flex flex-col gap-0.5">
+        {/* Active item: one element sliding on the compositor. */}
+        <span
+          ref={pillRef}
+          aria-hidden
+          className="pointer-events-none absolute left-0 top-0 rounded-[14px] bg-foreground opacity-0"
+        />
         {DESKTOP_NAV.map((item) => {
           const active = isNavActive(pathname, item);
           const Icon = item.icon;
@@ -40,6 +61,7 @@ export function Sidebar() {
               search={item.to === "/descobrir" ? DISCOVER_SEARCH : undefined}
               data-fly-target={item.to === "/biblioteca" ? "biblioteca" : undefined}
               data-tour={`nav${item.to}`}
+              data-pill-item
               aria-current={active ? "page" : undefined}
               onClick={(e) => {
                 // Clicking the screen you're on goes back to its top.
@@ -54,13 +76,6 @@ export function Sidebar() {
                   : "text-muted-foreground hover:bg-secondary hover:text-foreground"
               }`}
             >
-              {active && (
-                <motion.span
-                  layoutId="side-active"
-                  className="absolute inset-0 rounded-[14px] bg-foreground"
-                  transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                />
-              )}
               <Icon className="relative h-[19px] w-[19px]" />
               <span className="relative">{item.label}</span>
             </Link>
