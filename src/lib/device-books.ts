@@ -46,6 +46,11 @@ function write(list: DeviceBook[]) {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/** The books kept on this device (newest first). */
+export function listDeviceBooks(): DeviceBook[] {
+  return read();
+}
+
 export function rememberDeviceBook(book: DeviceBook) {
   write([book, ...read().filter((b) => b.id !== book.id)]);
   markStarted();

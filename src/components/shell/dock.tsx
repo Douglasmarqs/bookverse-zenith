@@ -1,9 +1,10 @@
-import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { flushSync } from "react-dom";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 
 import { haptic } from "@/components/motion/interactive";
 import { useLongPress } from "@/components/motion/use-long-press";
+import { useSlidingPill } from "@/components/motion/use-sliding-pill";
 import { scrollToTop } from "@/components/motion/use-scroll-chrome";
 import { MiniPlayer } from "@/components/shell/mini-player";
 import { QuickActions } from "@/components/shell/quick-actions";
@@ -46,6 +47,21 @@ export function Dock({ showMini = true }: { showMini?: boolean }) {
     setMenu(true);
   };
   const longPress = useLongPress(() => openMenu(), { ms: 450 });
+  const navigate = useNavigate();
+  const navRef = useRef<HTMLElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+  const activeIndex = MEMBER_NAV.findIndex((item) =>
+    tapped ? tapped === item.to : isNavActive(pathname, item),
+  );
+  useSlidingPill(navRef, pillRef, activeIndex, (item) => {
+    const anchor = item.querySelector<HTMLElement>("[data-pill-anchor]") ?? item;
+    return {
+      x: item.offsetLeft + anchor.offsetLeft,
+      y: item.offsetTop + anchor.offsetTop,
+      w: anchor.offsetWidth,
+      h: anchor.offsetHeight,
+    };
+  });
   useEffect(() => setMenu(false), [pathname]);
 
   return (
@@ -55,9 +71,17 @@ export function Dock({ showMini = true }: { showMini?: boolean }) {
       <div className="pointer-events-auto mx-auto flex max-w-md flex-col gap-2">
         {showMini && <MiniPlayer />}
         <nav
+          ref={navRef}
           aria-label="Navegação"
-          className="glass-bar flex h-[66px] items-center justify-around rounded-[26px] px-2"
+          className="glass-bar relative flex h-[66px] items-center justify-around rounded-[26px] px-2"
         >
+          {/* The active tab's glow: one element that slides on the
+              compositor (see useSlidingPill). */}
+          <span
+            ref={pillRef}
+            aria-hidden
+            className="pointer-events-none absolute left-0 top-0 rounded-full bg-accent-soft opacity-0"
+          />
           {MEMBER_NAV.map((item) => {
             const active = tapped ? tapped === item.to : isNavActive(pathname, item);
             // Already on this tab's own screen (an Explorar search or
@@ -73,6 +97,7 @@ export function Dock({ showMini = true }: { showMini?: boolean }) {
                 search={item.to === "/descobrir" ? DISCOVER_SEARCH : undefined}
                 data-fly-target={item.to === "/biblioteca" ? "biblioteca" : undefined}
                 data-tour={`nav${item.to}`}
+                data-pill-item
                 {...(holds ? longPress.handlers : {})}
                 onKeyDown={
                   holds
@@ -97,33 +122,40 @@ export function Dock({ showMini = true }: { showMini?: boolean }) {
                     scrollToTop();
                     return;
                   }
-                  setTapped(item.to);
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  // Light the tab and start its glow sliding first, then
+                  // change page on the next frame: the glow runs on the
+                  // compositor, so mounting the new page can't stall it.
+                  e.preventDefault();
+                  flushSync(() => setTapped(item.to));
+                  const to = item.to;
+                  requestAnimationFrame(() =>
+                    setTimeout(() =>
+                      navigate({
+                        to,
+                        search: to === "/descobrir" ? DISCOVER_SEARCH : undefined,
+                      } as never),
+                    ),
+                  );
                 }}
                 aria-current={active ? "page" : undefined}
                 className={`press relative flex min-w-0 max-w-[84px] flex-1 select-none flex-col items-center gap-1 py-2 text-[10.5px] font-semibold transition-colors [-webkit-touch-callout:none] ${
                   active ? "text-foreground" : "text-faint"
                 }`}
               >
-                <span className="relative grid h-[26px] w-[42px] place-items-center">
-                  {active && (
-                    <motion.span
-                      layoutId="dock-glow"
-                      transition={{ type: "spring", stiffness: 520, damping: 38 }}
-                      className="pointer-events-none absolute inset-0 rounded-full bg-accent-soft"
-                    />
-                  )}
+                <span
+                  data-pill-anchor
+                  className="relative grid h-[26px] w-[42px] place-items-center"
+                >
                   {/* Same element on and off: replacing the node under the
-                      finger made iOS drop the tap (tab needed a 2nd tap). */}
-                  <motion.span
-                    animate={active ? { scale: [0.8, 1.08, 1], y: [2, -1, 0] } : { scale: 1, y: 0 }}
-                    transition={{ duration: 0.35, ease: "easeOut" }}
-                    className="pointer-events-none relative"
-                  >
+                      finger made iOS drop the tap (tab needed a 2nd tap).
+                      The little hop is a CSS animation (compositor). */}
+                  <span className={`pointer-events-none relative ${active ? "dock-pop" : ""}`}>
                     <Icon
                       className={`h-[21px] w-[21px] ${active ? "text-gold" : ""}`}
                       strokeWidth={active ? 2.2 : 1.8}
                     />
-                  </motion.span>
+                  </span>
                 </span>
                 <span className="pointer-events-none relative truncate">{item.label}</span>
               </Link>

@@ -35,7 +35,6 @@ import { StatusPicker } from "@/components/library/status-picker";
 import { HoldButton } from "@/components/ui/hold-button";
 import { Segmented } from "@/components/ui/segmented";
 import { bookFormat } from "@/lib/book-format";
-import { ensureBooksInCloud } from "@/lib/cloud-heal";
 import { bookLanguage } from "@/lib/book-language";
 import { LUMI_PICKS } from "@/lib/editorial";
 import { Lumi } from "@/components/brand/lumi";
@@ -217,6 +216,25 @@ function ratio(p?: ReadingProgress | null): number {
   return Math.max(0, Math.min(1, r));
 }
 
+/** A book kept on this device, shown on the shelf (guests, and personal
+ * files the account's shelf doesn't list yet). */
+function deviceShelfBook(d: DeviceBook): ShelfBook {
+  const p = loadProgressLocal(d.id);
+  const r = ratio(p);
+  return {
+    id: d.id,
+    title: d.title,
+    author: d.author,
+    readerId: d.id,
+    status: r >= 0.99 ? "concluido" : p ? "lendo" : "quero-ler",
+    progress: r,
+    lastRead: p?.updatedAt ?? 0,
+    addedAt: d.addedAt,
+    device: d,
+    language: bookLanguage(d.id),
+  };
+}
+
 function millis(v: unknown): number {
   if (!v) return 0;
   if (typeof v === "number") return v;
@@ -334,25 +352,13 @@ function BibliotecaPage() {
     }
   }, [entries, uid]);
 
-  // Personal files this device has: make sure the account's cloud has
-  // them too, so they open on every device (quietly, one at a time).
-  useEffect(() => {
-    if (!uid || !device.length) return;
-    const ids = device
-      .map((d) => d.id)
-      .filter((id) => id.startsWith("epub-") || id.startsWith("pdf-"));
-    if (!ids.length) return;
-    const t = setTimeout(() => void ensureBooksInCloud(uid, ids), 1500);
-    return () => clearTimeout(t);
-  }, [uid, device]);
-
   const allBooks: ShelfBook[] | null = useMemo(() => {
     const byReader = new Map(device.map((d) => [d.id, d]));
     if (account === "loading") return null;
     if (uid) {
       if (!entries) return null;
       // Changes made here show at once (patches), before Firestore answers.
-      return applyPatches(entries, patches).map((e) => {
+      const shelf = applyPatches(entries, patches).map((e): ShelfBook => {
         const p = e.readerId ? (progress.get(e.readerId) ?? loadProgressLocal(e.readerId)) : null;
         return {
           id: e.id,
@@ -371,24 +377,17 @@ function BibliotecaPage() {
           entry: e,
         };
       });
+      // Personal files on this device that the account's shelf doesn't
+      // list yet (still being sent, or imported before signing in): shown
+      // too, so nothing disappears while the background sync catches up.
+      const listed = new Set(entries.map((e) => e.readerId).filter(Boolean));
+      const pending = device
+        .filter((d) => d.origin === "arquivo" && !listed.has(d.id))
+        .map((d) => deviceShelfBook(d));
+      return pending.length ? [...shelf, ...pending] : shelf;
     }
     // Guests: the books kept on this device.
-    return device.map((d) => {
-      const p = loadProgressLocal(d.id);
-      const r = ratio(p);
-      return {
-        id: d.id,
-        title: d.title,
-        author: d.author,
-        readerId: d.id,
-        status: (r >= 0.99 ? "concluido" : p ? "lendo" : "quero-ler") as LibraryStatus,
-        progress: r,
-        lastRead: p?.updatedAt ?? 0,
-        addedAt: d.addedAt,
-        device: d,
-        language: bookLanguage(d.id),
-      };
-    });
+    return device.map((d) => deviceShelfBook(d));
   }, [account, uid, entries, patches, progress, device]);
 
   // A book being removed stays (fading out) for a moment, then is hidden
@@ -1248,8 +1247,12 @@ function ListsView({
         return (
           <motion.li
             key={l.id}
-            initial={settled ? false : { opacity: 0.55, y: 10 }}
-            animate={{ opacity: 1, y: 0, transition: { delay: settled ? 0 : i * 0.04 } }}
+            initial={settled ? false : { opacity: 0.55, transform: "translateY(10px)" }}
+            animate={{
+              opacity: 1,
+              transform: "none",
+              transition: { delay: settled ? 0 : i * 0.04 },
+            }}
             className="list-none"
           >
             <button

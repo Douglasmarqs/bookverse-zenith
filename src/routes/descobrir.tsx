@@ -244,13 +244,15 @@ function ExploreHome() {
   const navigate = useNavigate();
   const reduce = useReducedMotion();
   const [q, setQ] = useState("");
+  // `transform` (not `y`): Motion hands it to the browser, which runs it on
+  // the compositor, so a page that is still mounting never stutters it.
   const rise = (d = 0) =>
     reduce
       ? {}
       : {
-          initial: { opacity: 0.55, y: 14 },
-          animate: { opacity: 1, y: 0 },
-          transition: { duration: 0.55, ease: EASE, delay: d },
+          initial: { opacity: 0.55, transform: "translateY(14px)" },
+          animate: { opacity: 1, transform: "none" },
+          transition: { duration: 0.42, ease: EASE, delay: d },
         };
   const [big, half1, half2, ...more] = COLLECTIONS;
   const chips: { label: string; to?: string }[] = [

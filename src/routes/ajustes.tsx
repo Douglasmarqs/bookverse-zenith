@@ -276,8 +276,8 @@ function AjustesPage({ user }: { user: User }) {
 
       {/* Who you are */}
       <motion.div
-        initial={{ opacity: 0.6, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0.6, transform: "translateY(8px)" }}
+        animate={{ opacity: 1, transform: "none" }}
         transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
         className="surface-card mt-2 flex items-center gap-4 p-4"
       >
@@ -531,8 +531,8 @@ function AjustesPage({ user }: { user: User }) {
           </button>
         ) : (
           <motion.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0, transform: "translateY(6px)" }}
+            animate={{ opacity: 1, transform: "none" }}
             className="space-y-3 rounded-[22px] border border-destructive/30 bg-destructive/5 p-4"
           >
             <p

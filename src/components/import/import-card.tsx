@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { Check, FileText, X } from "lucide-react";
+import { Check, Cloud, CloudOff, FileText, RotateCw, Smartphone, X } from "lucide-react";
 import { motion } from "motion/react";
 
 import { formatBytes } from "@/lib/device-books";
 import { KIND_LABEL } from "@/lib/importers";
-import { dismissImport, type ImportItem } from "@/lib/import-queue";
+import { dismissImport, retryCloudSync, type ImportItem } from "@/lib/import-queue";
 
 /** One file in the import queue — mockup P1 "Importando agora". */
 export function ImportCard({ item }: { item: ImportItem }) {
@@ -82,6 +82,46 @@ export function ImportCard({ item }: { item: ImportItem }) {
       <p className={`mt-2 text-[12px] ${error ? "text-destructive" : "text-muted-foreground"}`}>
         {error ? item.error : item.stage}
       </p>
+      {done && item.cloud && <CloudLine item={item} />}
     </motion.li>
+  );
+}
+
+/** Where the book is: on this account (every device) or this device only. */
+function CloudLine({ item }: { item: ImportItem }) {
+  const { cloud } = item;
+  if (cloud === "local")
+    return (
+      <p className="mt-1 flex items-center gap-1.5 text-[11.5px] text-faint">
+        <Smartphone className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        Só neste aparelho. Entre na sua conta para ler em qualquer lugar.
+      </p>
+    );
+  if (cloud === "failed")
+    return (
+      <div className="mt-1 flex items-center gap-2">
+        <CloudOff className="h-3.5 w-3.5 shrink-0 text-[#9a5b1f]" aria-hidden />
+        <p className="min-w-0 flex-1 text-[11.5px] text-muted-foreground">{item.cloudError}</p>
+        <button
+          type="button"
+          onClick={() => retryCloudSync(item.id)}
+          className="press inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2.5 text-[12px] font-semibold"
+        >
+          <RotateCw className="h-3 w-3" aria-hidden />
+          Enviar
+        </button>
+      </div>
+    );
+  const saved = cloud === "saved";
+  return (
+    <p
+      className={`mt-1 flex items-center gap-1.5 text-[11.5px] ${saved ? "text-[#1f6b46] dark:text-[#7fd1a6]" : "text-muted-foreground"}`}
+      aria-live="polite"
+    >
+      <Cloud className={`h-3.5 w-3.5 shrink-0 ${saved ? "" : "animate-pulse"}`} aria-hidden />
+      {saved
+        ? "Na sua conta · abre em qualquer aparelho ou navegador"
+        : "Enviando para a sua conta…"}
+    </p>
   );
 }

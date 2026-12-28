@@ -229,13 +229,15 @@ function MetasPage({ uid }: { uid: string }) {
     navigator.vibrate?.(6);
   };
 
+  // `transform` (not `y`): Motion hands it to the browser, which runs it on
+  // the compositor, so a page that is still mounting never stutters it.
   const rise = (d: number) =>
     reduce
       ? {}
       : {
-          initial: { opacity: 0, y: 16 },
-          animate: { opacity: 1, y: 0 },
-          transition: { delay: d, duration: 0.5, ease: [0.16, 1, 0.3, 1] as const },
+          initial: { opacity: 0, transform: "translateY(16px)" },
+          animate: { opacity: 1, transform: "none" },
+          transition: { delay: d, duration: 0.4, ease: [0.16, 1, 0.3, 1] as const },
         };
 
   const today = ritual.todayMinutes;
