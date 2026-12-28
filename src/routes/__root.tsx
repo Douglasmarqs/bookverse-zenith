@@ -28,6 +28,8 @@ import { Toaster } from "../components/ui/sonner";
 import { CommandPalette } from "../components/command-palette";
 import { Dock } from "../components/shell/dock";
 import { FitGuard } from "../components/shell/fit-guard";
+import { MoveGate } from "../components/move/move-gate";
+import { MOVE_BOOT_SCRIPT } from "../lib/address-move";
 import { AppIntro } from "../components/shell/app-intro";
 import { INTRO_BOOT_SCRIPT, afterIntro } from "../lib/intro";
 import { PageSway } from "../components/motion/use-sway";
@@ -162,6 +164,8 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR" data-theme="claro" suppressHydrationWarning>
       <head>
+        {/* At the old address only: sends new visitors to the new one. */}
+        <script dangerouslySetInnerHTML={{ __html: MOVE_BOOT_SCRIPT }} />
         {/* Applied synchronously, before hydration, so switching to
             Light/Sepia/Paper doesn't flash the dark theme first on load. */}
         <script
@@ -192,6 +196,14 @@ function ConfigBanner() {
 }
 
 function RootComponent() {
+  return (
+    <MoveGate>
+      <App />
+    </MoveGate>
+  );
+}
+
+function App() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // The reader is its own full-screen (fixed inset-0) experience with its
@@ -200,7 +212,7 @@ function RootComponent() {
   // The reader and the first-run onboarding are focused, full-screen flows
   // without the app's navigation chrome.
   const isReaderRoute =
-    pathname.startsWith("/reader/") || pathname === "/bem-vindo" || pathname === "/auth";
+    pathname.startsWith("/reader/") || ["/bem-vindo", "/auth", "/mudanca"].includes(pathname);
 
   // A new page starts at the top before its first frame is painted. The
   // router's own reset runs a moment after render, so for ~70ms the new

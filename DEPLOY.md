@@ -75,6 +75,17 @@ Nesta ordem, para o login não parar em nenhum momento:
 5. Só então troque `SITE_URL` em `src/lib/site.ts`, `public/robots.txt` e
    `public/llms.txt` (um teste falha se um deles ficar para trás) e publique.
 
-O endereço `bookverse-zenith.vercel.app` continua funcionando, com um convite
-para o novo. Não o redirecione: quem lê sem conta tem os livros guardados no
-navegador, presos àquele endereço, e ficaria sem eles.
+6. **E-mails (senha, confirmação)**: em Firebase → Authentication → Modelos,
+   *Personalizar domínio* mostra quatro registros DNS (dois TXT, dois CNAME);
+   crie-os no registrador, com um TXT `_dmarc` = `v=DMARC1; p=none`. Depois
+   ponha `https://DOMINIO/__/auth/action` em *URL acionável*.
+
+### O endereço antigo
+
+`bookverse-zenith.vercel.app` leva todo mundo para o novo, pelo próprio app
+(`src/lib/address-move.ts`): quem nunca usou vai direto; quem tem conta vê o
+aviso e é redirecionado; quem tem livros só no aparelho leva tudo com um toque.
+
+**Não** ligue o redirecionamento desse domínio na Vercel enquanto houver gente
+chegando por ele: os livros de quem lê sem conta ficam no navegador, presos
+àquele endereço, e só o app aberto lá consegue entregá-los ao novo.

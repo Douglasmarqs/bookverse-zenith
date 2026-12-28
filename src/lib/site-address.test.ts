@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { proxyFirebaseAuth } from "../server/firebase-auth-proxy";
 import { LEGACY_HOST, SITE_URL } from "./site";
-import { FIREBASE_AUTH_HOST, authDomainFor, shouldInviteToNewAddress } from "./site-address";
+import { FIREBASE_AUTH_HOST, authDomainFor } from "./site-address";
 
 const OWN = "https://www.exemplo.com.br";
 
@@ -22,13 +22,6 @@ describe("endereço do site", () => {
       expect(authDomainFor(host, OWN)).toBe(FIREBASE_AUTH_HOST);
     }
     expect(authDomainFor(LEGACY_HOST, `https://${LEGACY_HOST}`)).toBe(FIREBASE_AUTH_HOST);
-  });
-
-  it("convida só no endereço antigo e poupa quem tem livros só no aparelho", () => {
-    expect(shouldInviteToNewAddress(LEGACY_HOST, false, OWN)).toBe(true);
-    expect(shouldInviteToNewAddress(LEGACY_HOST, true, OWN)).toBe(false);
-    expect(shouldInviteToNewAddress("www.exemplo.com.br", false, OWN)).toBe(false);
-    expect(shouldInviteToNewAddress(LEGACY_HOST, false, `https://${LEGACY_HOST}`)).toBe(false);
   });
 });
 

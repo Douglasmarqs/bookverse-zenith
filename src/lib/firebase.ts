@@ -34,6 +34,7 @@ import {
 } from "firebase/firestore";
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from "firebase/storage";
 
+import { SITE_URL } from "./site";
 import { authDomainFor } from "./site-address";
 
 declare const __FIREBASE_API_KEY__: string;
@@ -112,6 +113,8 @@ export function getFirebase(): {
   if (!_app) {
     _app = getApps()[0] ?? initializeApp(firebaseConfig);
     _auth = getAuth(_app);
+    // Password and confirmation e-mails, and the pages they open.
+    _auth.languageCode = "pt-BR";
     // Durable multi-tab cache keeps library/progress writes queued through a
     // temporary mobile connection loss and flushes them when the device is online.
     try {
@@ -287,7 +290,8 @@ export async function signOut(): Promise<void> {
 export async function resetPassword(email: string): Promise<void> {
   const fb = getFirebase();
   if (!fb) throw new Error("Firebase not initialized");
-  await sendPasswordResetEmail(fb.auth, email);
+  // Where "Continuar" leads once the new password is saved.
+  await sendPasswordResetEmail(fb.auth, email, { url: `${SITE_URL}/auth` });
 }
 
 /** "password" | "google.com" | null (no provider data, e.g. anonymous). */

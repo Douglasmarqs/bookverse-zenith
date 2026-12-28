@@ -1,6 +1,7 @@
 /**
  * Moving the app to its own domain without breaking the old address.
  * Everything here is idle while SITE_URL is still the original address.
+ * Taking readers from one to the other is in address-move.ts.
  */
 import { LEGACY_HOST, SITE_URL } from "./site";
 
@@ -16,17 +17,4 @@ const hostOf = (siteUrl: string) => new URL(siteUrl).hostname;
 export function authDomainFor(hostname: string | undefined, siteUrl = SITE_URL): string {
   const own = hostOf(siteUrl);
   return own !== LEGACY_HOST && hostname === own ? own : FIREBASE_AUTH_HOST;
-}
-
-/**
- * Invite people on the old address to the new one? Books imported without an
- * account live only in that address's browser storage, so whoever has any is
- * left alone: at the new address their shelf would look empty.
- */
-export function shouldInviteToNewAddress(
-  hostname: string,
-  hasLocalOnlyBooks: boolean,
-  siteUrl = SITE_URL,
-): boolean {
-  return hostname === LEGACY_HOST && hostOf(siteUrl) !== LEGACY_HOST && !hasLocalOnlyBooks;
 }
